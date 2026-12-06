@@ -3,6 +3,7 @@
 | File | Shows | Referenced from |
 |---|---|---|
 | `dashboard.png` | The PC view: each planet is a program, with one program's domains open | The top of `README.md` |
+| `demo.gif` | A silent, sped-up cut of the demo video; a click opens the video on YouTube | `## Demo video` |
 | `settings.png` | Settings: a switch for every protection and monitor, and the language | `## User interface` |
 
 ## They contain no private data, by construction
