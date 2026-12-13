@@ -22,7 +22,7 @@ Everything runs on your computer. There is no account, no cloud service and no t
 
 [![Watch the Privacy Protector demo](docs/screenshots/demo.gif)](https://youtu.be/isEvATa2uew)
 
-Watch the full video in [English](https://youtu.be/isEvATa2uew) or [Arabic](https://youtu.be/ZdXmPzmOZ-4).
+[Watch the full video on YouTube](https://youtu.be/isEvATa2uew).
 
 ## Quick start
 
