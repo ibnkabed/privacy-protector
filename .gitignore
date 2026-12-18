@@ -38,3 +38,4 @@ Desktop.ini
 # Build output
 /build/
 /dist/
+/backups/
