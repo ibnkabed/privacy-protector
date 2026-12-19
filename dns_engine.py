@@ -797,7 +797,12 @@ class Resolver:
             if domain in self.self_test_actions:
                 return self.self_test_actions[domain]
         if self.pc_policy is not None and client_ip and self._is_pc(client_ip):
-            return self.pc_policy.action_for(domain)
+            action = self.pc_policy.action_for(domain)
+            # A click on a link in an e-mail opens its host for a short while; the block itself stays (mail_links.py).
+            gate = getattr(self, "link_pass", None)
+            if action == "block" and gate is not None and gate(domain):
+                return "monitor"
+            return action
         return self.policy.action_for(domain)
 
     def _observe_pc(self, question: DNSQuestion, fields: dict[str, Any], response: bytes | None) -> None:

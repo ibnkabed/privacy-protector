@@ -3,7 +3,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const LABEL = {green:"Safe: everything that intrudes is blocked",orange:"Attention: a decision is pending or can't be enforced",red:"At risk: an intrusion is still getting through"};
 const COLOR = {red:"Red",orange:"Orange",green:"Green","":"Not reviewed"};
 const PC_STATE = {"protected":"protected: needed by the program","auto-blocked":"blocked automatically","red-kept":"red, kept open by the guard",
-  "guard-released":"released: a program needed it","watching":"watching","user-allowed":"allowed by you","user-blocked":"blocked by you","session-blocked":"blocked by your review session"};
+  "guard-released":"released: a program needed it","watching":"watching","user-allowed":"allowed by you","user-blocked":"blocked by you","session-blocked":"blocked by your review session","reserved":"reserved name: never leaves the PC"};
 const RANK = {red:3,orange:2,"":1,green:0};
 const CAP_VERDICT = {deny:"deny",undetermined:"undetermined",monitor:"monitor",allow:"allow"};
 const CORE_KEY = "__core__";
@@ -41,7 +41,7 @@ function domState(d){
     if(d.state==="red-kept")return d.keptFor==="pending"?"red":"green";                 // "Pending" is a deficiency; "for function" is a decision
     return ["guard-released","protected"].includes(d.state)?"green":"red";
   }
-  if(d.state==="protected")return "green";                                              // A function of the program that is not reviewed, and has no red
+  if(d.state==="protected"||d.state==="reserved")return "green";                       // A function of the program, or a reserved name that never resolves: not reviewed, no red
   if(!d.color)return since(d.firstSeen)>2*3600e3?"orange":"green";                     // Two hours without study and permanent review: a deficiency in it
   return "green";                                                                       // Green and monitored orange is normal operation
 }
@@ -361,7 +361,7 @@ function drawModels(d){
 /* Defender and Outlook: Defender protects and the app reads its status and asks for a scan, without changing its setting */
 const SAC={0:"off",1:"on — blocks unsigned apps",2:"evaluating"};
 const SCAN={clean:["st-green","clean"],threat:["st-red","threat"],error:["st-orange","not scanned"]};
-const MAILV={danger:["st-red","removed"],promo:["st-orange","ad"],trackers:["st-orange","ad"],clean:["st-green","clean"]};
+const MAILV={danger:["st-red","removed"],suspect:["st-red","to junk"],promo:["st-orange","ad"],trackers:["st-orange","ad"],clean:["st-green","clean"]};
 function drawSecurity(d){
   if(!d){show(`<h2>Defender and Outlook</h2><div class="empty">…</div>`);return}
   const df=d.defender||{}, s=df.status||{}, m=d.mail||{}, td=m.today||{}, au=(df.audit||{}).counts||{}, ap=(df.audit||{}).processes||{};
@@ -378,7 +378,7 @@ function drawSecurity(d){
       <span>Smart App Control</span><span>${esc(SAC[df.smartAppControl]??"unknown")}</span>
       <span>Antivirus</span><span>${esc((df.antivirus||[]).join(", ")||"—")}</span>
       <span>Audit week (24h)</span><span>ransomware ${au.folders??0}: ${top(ap.folders)} · Office/email ${au.asr??0}: ${top(ap.asr)}</span>
-      <span>Outlook</span><span>${esc(m.outlook||"—")} · checked on arrival, last ${ago(m.lastRunAt)} · today <b class="st-red">${td.danger??0}</b> removed · <b class="st-orange">${td.promo??0}</b> ads · <b class="st-green">${td.clean??0}</b> clean · unread ${m.unread??0}</span>
+      <span>Outlook</span><span>${esc(m.outlook||"—")} · checked on arrival, last ${ago(m.lastRunAt)} · today <b class="st-red">${td.danger??0}</b> removed · <b class="st-red">${td.suspect??0}</b> to junk · <b class="st-orange">${td.promo??0}</b> ads · <b class="st-green">${td.clean??0}</b> clean · unread ${m.unread??0}</span>
       <span>Last read</span><span>${ago(df.readAt)}${df.readError?` · <b class="st-orange">${esc(df.readError)}</b>`:""}</span>
     </div>
     ${issues?`<div class="sec">${issues}</div>`:`<div class="sec mut">Nothing needs you.</div>`}

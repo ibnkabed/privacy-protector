@@ -30,8 +30,15 @@ CLASSIFICATION_RULESET_VERSION = 10
 BACKGROUND_ANALYSIS_WORKERS = 2
 # The classification file is rewritten whole. Observations therefore mark it
 # dirty and a background thread persists it, instead of every DNS answer
-# waiting for a multi-megabyte write.
-PERSIST_FLUSH_SECONDS = 5.0
+# waiting for a multi-megabyte write. Measured 2026-11-18: the 17 MB file written
+# with indent=2 took about 0.5 s per write under the lock and 3-4% of a core; it is
+# written compact every 15 s (the handoff and shutdown still flush at once).
+PERSIST_FLUSH_SECONDS = 15.0
+# 2026-11-30: lastObservedAt/lastSeen/hits change on almost every DNS answer, so the
+# 14 MB file stayed dirty and was rewritten every 15 s (~6% of a core all day).
+# Changes to those three fields alone are "minor" and wait this long; any other
+# change still flushes after PERSIST_FLUSH_SECONDS, and shutdown/handoff flush all.
+MINOR_FLUSH_SECONDS = 600.0
 STARTUP_CATCHUP_LIMIT = 32
 # A telemetry-patterned domain contacted by at least this many distinct app
 # bundles is treated as a third-party SDK rather than a first-party service.
@@ -44,6 +51,21 @@ RISK_LABELS = {
     "red": "red — tracking or a clear privacy infringement",
 }
 STAGE_LABELS = {"new": "new", "preliminary": "preliminary", "studied": "studied"}
+
+
+def _copy_tree(value: Any) -> Any:
+    """Independent copy of JSON-shaped data: new dicts and lists, shared immutable leaves.
+
+    Same isolation as a json.dumps/json.loads round trip (callers may mutate the
+    result freely) at about a sixth of the time and memory, since strings are not
+    re-created (2026-11-30: 0.26 s / 13 MB against 1.6 s / 81 MB peak for 4,953 domains).
+    """
+    kind = type(value)
+    if kind is dict:
+        return {key: _copy_tree(item) for key, item in value.items()}
+    if kind is list or kind is tuple:
+        return [_copy_tree(item) for item in value]
+    return value
 
 
 def _now_iso() -> str:
@@ -1171,6 +1193,9 @@ class DomainClassificationEngine:
         self.stopping = threading.Event()
         self.persist_flush_seconds = PERSIST_FLUSH_SECONDS
         self._dirty = False
+        self._minor_dirty = False
+        self._last_save = time.monotonic()
+        self.minor_flush_seconds = MINOR_FLUSH_SECONDS
         self._flush_wake = threading.Event()
         self._flusher: threading.Thread | None = None
         self._load()
@@ -1371,13 +1396,18 @@ class DomainClassificationEngine:
             except OSError:
                 pass
 
-    def _mark_dirty_locked(self) -> None:
+    def _mark_dirty_locked(self, minor: bool = False) -> None:
         """Record that the file is stale and let the flusher write it.
 
         Called from paths that run while a DNS answer is waiting; the write
-        itself costs far more than the whole upstream lookup.
+        itself costs far more than the whole upstream lookup. ``minor`` marks a
+        change to lastSeen/lastObservedAt/hits alone, written after
+        ``minor_flush_seconds`` instead of ``persist_flush_seconds``.
         """
-        self._dirty = True
+        if minor:
+            self._minor_dirty = True
+        else:
+            self._dirty = True
         if self.persist_flush_seconds <= 0:
             self._save_locked()
             self._dirty = False
@@ -1394,26 +1424,36 @@ class DomainClassificationEngine:
         while not self.stopping.is_set():
             self._flush_wake.wait(self.persist_flush_seconds)
             self._flush_wake.clear()
-            self.flush()
+            self.flush(due_only=True)
 
-    def flush(self) -> bool:
-        """Persist pending observations. Returns True when a write happened."""
+    def flush(self, due_only: bool = False) -> bool:
+        """Persist pending observations. Returns True when a write happened.
+
+        ``due_only`` (the flusher) writes minor-only changes once they are
+        ``minor_flush_seconds`` old; an explicit flush writes whatever is pending.
+        """
         with self.lock:
-            if not self._dirty:
+            minor_due = self._minor_dirty and (
+                not due_only
+                or time.monotonic() - self._last_save >= self.minor_flush_seconds
+            )
+            if not self._dirty and not minor_due:
                 return False
-            self._dirty = False
+            was_dirty, was_minor = self._dirty, self._minor_dirty
             try:
                 self._save_locked()
             except OSError:
                 # Keep the pending state so the next flush retries the write.
-                self._dirty = True
+                self._dirty, self._minor_dirty = was_dirty, was_minor
                 return False
         return True
 
     def _save_locked(self) -> None:
         self._dirty = False
+        self._minor_dirty = False
+        self._last_save = time.monotonic()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".tmp")
+        temp = self.path.with_name(f"{self.path.stem}.{os.getpid()}.tmp")  # per process: an engine handoff runs two writers
         payload = {
             "version": ENGINE_VERSION,
             "engine": "DNS Engine V3",
@@ -1430,8 +1470,16 @@ class DomainClassificationEngine:
             },
             "domains": self.data["domains"],
         }
-        temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(temp, self.path)
+        temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        # A reader (a backup tool, an antivirus scan) may hold the file a moment.
+        for attempt in range(8):
+            try:
+                os.replace(temp, self.path)
+                break
+            except PermissionError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.25)
 
     @staticmethod
     def _new_entry(domain: str) -> dict[str, Any]:
@@ -1922,8 +1970,8 @@ class DomainClassificationEngine:
                 entry.get("lastObservedAt", ""), observed_at
             )
             if latest_observation != entry.get("lastObservedAt", ""):
+                # Minor: it moves on nearly every answer (see MINOR_FLUSH_SECONDS).
                 entry["lastObservedAt"] = latest_observation
-                changed = True
             entry["hits"] = int(entry.get("hits", 0)) + (1 if qtype or transport or decision else 0)
             changed = created or changed
             changed |= self._append_unique(entry, "qtypes", [qtype], 24)
@@ -1944,10 +1992,11 @@ class DomainClassificationEngine:
             if not self.classification_paused and entry.get("stage") != "new":
                 changed = self._apply_app_purpose_locked(clean, entry, app_bundle) or changed
                 changed = self._apply_sensitive_context_locked(clean, entry) or changed
-            if persist and (changed or int(entry.get("hits", 0)) % 25 == 0):
-                self._mark_dirty_locked()
-            snapshot = json.loads(json.dumps(entry, ensure_ascii=False))
-        if schedule and self.active_analysis and snapshot.get("stage") == "preliminary":
+            if persist:
+                # lastSeen and hits always move; alone they are a minor change.
+                self._mark_dirty_locked(minor=not changed)
+            snapshot = _copy_tree(entry)
+        if schedule and self.active_analysis and snapshot.get("stage") in ("new", "preliminary"):
             self.schedule(clean)
         return snapshot
 
@@ -2288,6 +2337,11 @@ class DomainClassificationEngine:
             worker.start()
         # New non-catalog domains receive a preliminary color immediately and are
         # upgraded by the bounded public HTTPS study when observation schedules it.
+        # Entries deferred before the current plan never reach that path by themselves.
+        with self.lock:
+            deferred = [name for name, entry in self.data["domains"].items() if entry.get("stage") == "new"]
+        for name in deferred:
+            self.schedule(name)
 
     def shutdown(self) -> None:
         self.stopping.set()
@@ -2391,14 +2445,20 @@ class DomainClassificationEngine:
             for bundle in list(entry.get("appBundles", []) or []):
                 self._apply_app_purpose_locked(clean, entry, str(bundle))
             self._apply_shared_sdk_evidence_locked(clean, entry, inferred)
+            if entry.get("stage") == "new" and entry.get("risk") != "unclassified":
+                # A deferred entry that evidence already colored, and the study added nothing (a blocked name
+                # does not resolve): its study is over.
+                entry["stage"], entry["stageLabel"] = "studied", STAGE_LABELS["studied"]
+                entry["analyzedAt"] = _now_iso()
+                entry["reason"] = entry.get("summary") or entry.get("reason", "")
             self._mark_dirty_locked()
-            return json.loads(json.dumps(entry, ensure_ascii=False))
+            return _copy_tree(entry)
 
     def get(self, domain: str) -> dict[str, Any] | None:
         clean = _normalize_domain(domain)
         with self.lock:
             entry = self.data["domains"].get(clean)
-            return json.loads(json.dumps(entry, ensure_ascii=False)) if entry else None
+            return _copy_tree(entry) if entry else None
 
     def summary(self) -> dict[str, Any]:
         with self.lock:
@@ -2423,8 +2483,17 @@ class DomainClassificationEngine:
                 "classificationPaused": self.classification_paused,
             }
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, fields: tuple[str, ...] | None = None) -> dict[str, Any]:
+        """Independent copy of the store; ``fields`` copies only those keys of each entry."""
         with self.lock:
+            if fields is None:
+                domains = _copy_tree(self.data["domains"])
+            else:
+                domains = {
+                    domain: {key: _copy_tree(entry[key]) for key in fields if key in entry}
+                    for domain, entry in self.data["domains"].items()
+                    if isinstance(entry, dict)
+                }
             return {
                 "version": ENGINE_VERSION,
                 "engine": "DNS Engine V3",
@@ -2436,5 +2505,5 @@ class DomainClassificationEngine:
                     "new": "Newly observed domain, not yet classified or studied.",
                 },
                 "summary": self.summary(),
-                "domains": json.loads(json.dumps(self.data["domains"], ensure_ascii=False)),
+                "domains": domains,
             }

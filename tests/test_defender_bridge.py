@@ -12,7 +12,7 @@ from defender_bridge import DefenderBridge, assess
 NOW = time.time()
 FRESH = defender_bridge.datetime.fromtimestamp(NOW - 3600).astimezone().isoformat()
 OLD = defender_bridge.datetime.fromtimestamp(NOW - 5 * 86400).astimezone().isoformat()
-LAUNCHER = r"C:\Program Files\Calendaral\Calendaral.exe"
+LAUNCHER = r"C:\Program Files\Example App\ExampleApp.exe"
 
 
 def _healthy(**status):
@@ -50,35 +50,15 @@ class AssessTests(unittest.TestCase):
 
     def test_smart_app_control_blocking_owner_launcher_is_red(self):
         snap = _healthy()
-        snap["blocked"] = [{"path": r"\Device\HarddiskVolume3\Program Files\Gustal\Gustal.exe", "at": FRESH}]
+        snap["blocked"] = [{"path": r"\Device\HarddiskVolume3\Program Files\Example App\ExampleApp.exe", "at": FRESH}]
         self.assertEqual(self.titles(snap, sac=1)["Smart App Control is on"], "red")
         self.assertEqual(self.titles(_healthy(), sac=1)["Smart App Control is on"], "yellow")
         # After turning it off: a block from an hour ago is ignored, but one
         # from minutes ago is reported.
         self.assertEqual(self.titles(snap, sac=0), {})
         recent = defender_bridge.datetime.fromtimestamp(NOW - 300).astimezone().isoformat()
-        snap["blocked"] = [{"path": r"\Device\HarddiskVolume3\Program Files\Gustal\Gustal.exe", "at": recent}]
+        snap["blocked"] = [{"path": r"\Device\HarddiskVolume3\Program Files\Example App\ExampleApp.exe", "at": recent}]
         self.assertEqual(self.titles(snap, sac=0)["Windows blocked a user launcher"], "red")
-
-    def test_new_launcher_gets_the_exclusion_command(self):
-        snap = _healthy()
-        snap["launchers"].append(r"C:\Program Files\New App\NewApp.exe")
-        issue = next(i for i in assess(snap, 0, {LAUNCHER.lower()}, NOW) if i["title"] == "New app not excluded from scanning")
-        self.assertIn("Exclude-Launchers.ps1", issue["command"])
-        # Without the config file, exclusions are unknown, so nothing is
-        # reported as missing.
-        self.assertEqual(self.titles(snap, excluded=frozenset()), {})
-
-    def test_launcher_marked_by_its_installer_counts_as_excluded(self):
-        # The config snapshot doesn't refresh, so a launcher excluded by its
-        # installer and leaving defender-exclusion.json remains uncolored
-        # (PdfCraft, 2026-10-31).
-        with tempfile.TemporaryDirectory() as tmp:
-            snap = _healthy()
-            snap["launchers"].append(str(Path(tmp) / "NewApp.exe"))
-            self.assertIn("New app not excluded from scanning", self.titles(snap))
-            (Path(tmp) / "defender-exclusion.json").write_text("{}", encoding="utf-8")
-            self.assertNotIn("New app not excluded from scanning", self.titles(snap))
 
 
 class BridgeTests(unittest.TestCase):
@@ -87,7 +67,7 @@ class BridgeTests(unittest.TestCase):
             bridge = DefenderBridge(Path(tmp))
             snap = _healthy()
             snap["threats"] = {"id": "a1", "name": "Virus:DOS/EICAR_Test_File", "actionOk": True}
-            with mock.patch.object(defender_bridge, "_powershell", return_value=json.loads(json.dumps(snap))):
+            with mock.patch.object(defender_bridge, "read_defender", return_value=json.loads(json.dumps(snap))):
                 self.assertTrue(bridge.refresh())
                 self.assertTrue(bridge.refresh())
             lines = (Path(tmp) / "defender-events.ndjson").read_text(encoding="utf-8").splitlines()

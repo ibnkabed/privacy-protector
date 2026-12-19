@@ -30,6 +30,16 @@ from domain_verdicts import (
     trusted_app_caller,
     verdict_for,
 )
+from user_exceptions import SHARED_BASES
+
+SECOND_LEVEL = frozenset({"com", "net", "org", "gov", "edu", "co", "ac", "sch", "med", "ne", "or"})
+# Platforms everyone hosts on: a verdict on one name there says nothing about its neighbours.
+SHARED_PLATFORMS = SHARED_BASES | frozenset({
+    "azure.com", "cloudapp.net", "trafficmanager.net", "azurefd.net", "akamaihd.net", "akamai.net", "edgekey.net",
+    "edgesuite.net", "cloudflare.net", "b-cdn.net", "digitaloceanspaces.com", "firebaseio.com", "appspot.com",
+    "wixsite.com", "shopify.com", "myshopify.com", "wordpress.com", "blogspot.com", "s3.amazonaws.com",
+    "office.com", "office.net", "live.com", "outlook.com", "msn.com", "bing.com", "aaplimg.com",
+})
 
 EXTRA_NAME_SIGNAL = re.compile(
     r"(?:^|[.\-_])(?:stats?|crash(?:lytics)?|sentry|tag(?:s|manager)?|clicks?|eum|rum|ingest|fingerprint|sdk-?logs?)"
@@ -55,6 +65,22 @@ class Decision:
 
 def clean(domain: Any) -> str:
     return str(domain or "").strip().lower().rstrip(".")
+
+
+def base_of(domain: str) -> str:
+    """The registrable domain, including two-level suffixes such as com.sa."""
+    labels = clean(domain).split(".")
+    if len(labels) < 2:
+        return ""
+    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in SECOND_LEVEL:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def shared_platform(domain: str) -> bool:
+    name = clean(domain)
+    base = base_of(name)
+    return base in SHARED_PLATFORMS or any(name == item or name.endswith("." + item) for item in SHARED_PLATFORMS)
 
 
 def name_signal(domain: str) -> bool:

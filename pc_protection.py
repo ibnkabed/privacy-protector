@@ -45,6 +45,7 @@ from routing_history import RoutingHistory
 import user_exceptions
 import user_rules
 import hidden_window
+import net_adapters
 import ai_providers
 from domain_verdicts import (
     ai_block_gate,
@@ -1034,7 +1035,13 @@ class PCProtection:
                                    if awaits_judge(entry.get("verdict"))])
             for domain, entry in self.domains.items():
                 if reserved_name(domain):
-                    continue   # Reserved name never resolves: not shown to models (ai_reviewer.RESERVED_SUFFIXES)
+                    # A reserved name never resolves: not shown to models (ai_reviewer.RESERVED_SUFFIXES), and marked
+                    # as decided so its planet does not stay yellow "awaiting review" forever.
+                    if (entry.get("decision") or {}).get("state") in {None, "watching"}:
+                        entry["decision"] = {"state": "reserved", "reason": "Reserved name: it never leaves for the internet",
+                                             "at": _now_iso()}
+                        self.dirty = True
+                    continue
                 if memory is not None and not memory.ready(domain):
                     # Recently failed review: waits for a doubling duration, not retried every cycle (review_memory).
                     continue
@@ -1461,14 +1468,6 @@ class PCProtection:
             pass
 
     # -- Display -----------------------------------------------------------
-    _ROUTING_SCRIPT = (
-        "$ErrorActionPreference='SilentlyContinue';"
-        "$ids=@(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Select-Object -ExpandProperty ifIndex -Unique);"
-        "@(foreach($i in $ids){$a=Get-NetAdapter -InterfaceIndex $i;"
-        "[pscustomobject]@{name=$a.Name;v4=@((Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv4).ServerAddresses);"
-        "v6=@((Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv6).ServerAddresses)}}) | ConvertTo-Json -Compress"
-    )
-
     def routing_status(self) -> dict[str, Any]:
         """Is the PC actually routing through the engine? From network cards with default route."""
         now = time.monotonic()
@@ -1477,23 +1476,11 @@ class PCProtection:
             return cached[1]
         status: dict[str, Any] = {"routed": None, "adapters": [], "logEnabled": self.log_reader.enabled}
         if IS_WINDOWS:
+            # Read from iphlpapi directly: PowerShell and WMI could take 25 seconds and time the check out.
             try:
-                output = subprocess.run(
-                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", self._ROUTING_SCRIPT],
-                    capture_output=True, text=True, timeout=20, creationflags=CREATE_NO_WINDOW, startupinfo=hidden_window.startupinfo(),
-                ).stdout.strip()
-                rows = json.loads(output) if output else []
-                if isinstance(rows, dict):
-                    rows = [rows]
-                for row in rows:
-                    status["adapters"].append(
-                        {
-                            "name": row.get("name", ""),
-                            "dns": [str(item) for item in (row.get("v4") or [])],
-                            "dns6": [str(item) for item in (row.get("v6") or [])],
-                        }
-                    )
-            except (OSError, subprocess.SubprocessError, ValueError):
+                for row in net_adapters.default_route_adapters():
+                    status["adapters"].append({"name": row["name"], "dns": list(row["v4"]), "dns6": list(row["v6"])})
+            except (OSError, AttributeError, ValueError):
                 pass
         adapters = status["adapters"]
         # A failed check doesn't mean the PC left protection: None is "checking", not "not protected".

@@ -27,7 +27,7 @@ Desktop.ini
 .DS_Store
 .idea/
 .vscode/
-# ملفات المالك المحلية، لا تخص مستخدمي المشروع العام (2026-11-02)
+# Local working notes, not part of the project
 /CLAUDE.md
 /NOTES.md
 /UPDATE-PLAN.md

@@ -6,6 +6,33 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-20
+
+Rebuilt from the current engine: faster, lighter on Windows, and a much stronger mail guard.
+
+### Added
+
+- **Mail fraud detector:** every new Outlook message is checked against public phishing and malware lists
+  (phishing-filter, URLhaus filter, Phishing Army, OpenPhish, refreshed every 6 hours while mail checking is on),
+  link text that hides a different address, look-alike brand domains, failed sender authentication and risky
+  attachments. Sure fraud is removed; weaker signs move the message to its account's Junk folder, where it can be
+  restored.
+- **Attachments scanned by Defender** before you open them (images are skipped).
+- **Links in mail open even when their domain is blocked,** once, when you click them yourself: the click is your
+  decision. Links on the threat lists stay closed.
+- **Mail images show at their intended size** while tracking pixels stay blocked.
+- **The mail envelope in the tray** is green for new important mail, gray for ads, white when nothing is new and
+  orange when Outlook is closed or a mail account is disconnected. Its menu copies a received sign-in code and
+  refreshes the mail accounts.
+- Reserved names that never leave the PC (such as `.home.arpa` or `.invalid`) are marked as decided instead of waiting for review.
+
+### Changed
+
+- Windows is read through its own APIs instead of PowerShell: processes, network adapters, routes, installed apps,
+  Defender, event logs and file signatures. Fewer windows flash and the engine uses less CPU.
+- The domain study saves less often and only what changed, so large histories no longer slow the PC.
+- Program scans can skip drives you list in `excluded-drives.json` in the data folder.
+
 ### Fixed
 
 - A brief incomplete answer from a DNS provider (a CNAME with no address) could leave a site unreachable for over

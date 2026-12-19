@@ -52,7 +52,7 @@ python -m pip install -r requirements.txt
 | PC protection | Answers the PC's own DNS and blocks what the review marks unsafe | The adapters' DNS servers, browser secure-DNS policy, the DNS client log, and a one-minute watchdog task | Restores the saved DNS settings and removes the watchdog |
 | Public tracker lists | Downloads EasyPrivacy, AdGuard DNS and OISD weekly, so more trackers are recognized without AI | Nothing | Stops downloading and deletes the lists |
 | Device access | Records microphone, camera, location and contacts use per program | Optionally a task that copies Windows' own access log so it can be read | Stops recording; removes the task |
-| Outlook mail | Checks each new message in classic Outlook; removes dangerous mail | Nothing | Stops checking |
+| Outlook mail | Checks each new message in classic Outlook against phishing and malware lists; removes dangerous mail, moves suspect mail to Junk, has Defender scan attachments | Nothing | Stops checking and downloading the threat lists |
 | Windows Defender | Shows Defender's state and detections; asks it to scan new downloads | Nothing (it never changes Defender's settings) | Stops reading |
 | Temp cleanup | Deletes temporary files untouched for a week, daily at 9 pm, after you approve the first run | Nothing | Stops cleaning |
 | AI review | Asks AI providers you add for a second reading of unclear domains | Nothing | No request leaves the PC |
@@ -164,6 +164,7 @@ All endpoints are on `http://127.0.0.1:8733`. Requests that change something nee
 | GET | `/api/classifications`, `/api/logs`, `/api/apps` | Domain study, activity, phone apps |
 | POST | `/api/dns/self-test` | DNS self-test |
 | DELETE | `/api/dns/cache`, `/api/logs` | Clear the cache or the activity log |
+| GET | `/go?…` | Opens a link you clicked in a mail message, once, even if its domain is blocked |
 
 ## Storage layout
 
@@ -177,6 +178,8 @@ All endpoints are on `http://127.0.0.1:8733`. Requests that change something nee
   user-exceptions.json         what you trust
   ai-providers.json            AI providers and keys (only if you add them)
   tracker-lists\               public tracker lists (only while their switch is on)
+  threat-lists\                public phishing and malware lists (only while mail checking is on)
+  excluded-drives.json         drives the program scan skips (optional)
   pc\                          PC policy, domains, decisions, device access, Defender and mail state
 ```
 

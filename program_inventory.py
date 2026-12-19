@@ -20,7 +20,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+import detached_start
 import hidden_window
+import media_disks
+import win_native
 
 SCAN_MAX_AGE = 24 * 3600
 # iOS refuses to read the app list over the network (tested 2026-10-28), so it is tried every hour to catch any cable connection.
@@ -39,11 +42,10 @@ VERSION_FOLDER = re.compile(r"^(?:app-|v)?\d+(?:\.\d+)+", re.I)
 # Kernel process names that have no file on disk.
 KERNEL_NAMES = {"system", "registry", "idle", "secure system", "memory compression", "system idle process"}
 
-_APPX_SCRIPT = (
-    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='SilentlyContinue';"
-    "@{procs=@(Get-Process | ForEach-Object {$_.ProcessName} | Sort-Object -Unique);"
-    "appx=@(Get-AppxPackage | ForEach-Object {@{name=$_.Name;loc=$_.InstallLocation}})} | ConvertTo-Json -Depth 4 -Compress"
-)
+def scan_roots(roots: Callable[[], list[str]] | None = None) -> list[str]:
+    """Drive roots searched for programs: every fixed drive except the ones you excluded (`media_disks.py`),
+    which are not touched even to check that they exist."""
+    return (roots or media_disks.safe_roots)()
 
 
 def _now_iso() -> str:
@@ -61,16 +63,13 @@ def scan_machine() -> dict[str, Any]:
     """Collects the names of all exe files on the disks, Appx packages and live processes. Called in the subprocess."""
     names: set[str] = set()
     started = time.time()
-    output = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", _APPX_SCRIPT],
-        capture_output=True, timeout=180, creationflags=CREATE_NO_WINDOW, startupinfo=hidden_window.startupinfo(),
-    ).stdout.decode("utf-8", "replace").strip()
-    extra = json.loads(output) if output else {}
-    packages = sorted({str(a.get("name") or "").lower() for a in extra.get("appx") or [] if a.get("name")})
-    processes = sorted({str(p).lower() + ".exe" for p in extra.get("procs") or [] if p})
-    roots = [f"{letter}:\\" for letter in string.ascii_uppercase if os.path.isdir(f"{letter}:\\")]
+    # No PowerShell: packages come from their registry key and processes from a snapshot (`win_native`, `detached_start`).
+    appx = win_native.appx_packages()
+    packages = sorted({a["name"].lower() for a in appx if a["name"]})
+    processes = sorted({Path(name).stem.lower() + ".exe" for _parent, name in detached_start._processes().values() if name})
+    roots = scan_roots()
     # The WindowsApps folder cannot be listed, but each package's folder can be read; so package folders are scanned directly.
-    roots += [str(a.get("loc")) for a in extra.get("appx") or [] if a.get("loc")]
+    roots += [a["location"] for a in appx if a["location"] and not media_disks.is_media(a["location"])]
     for root in roots:
         for folder, dirs, files in os.walk(root, onerror=lambda _e: None):
             dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]

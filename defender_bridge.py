@@ -10,17 +10,21 @@ from __future__ import annotations
 
 import json
 import logging
+import media_disks
 import os
 import subprocess
 import threading
 import time
 from collections import deque
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import detached_start
 import hidden_window
 import paths
+import win_native
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 BELOW_NORMAL = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
@@ -33,44 +37,72 @@ DOWNLOADS = Path.home() / "Downloads"
 RISKY_SUFFIXES = (".exe", ".msi", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".scr", ".jar", ".dll", ".zip", ".7z", ".rar", ".iso")
 SAC_KEY = r"SYSTEM\CurrentControlSet\Control\CI\Policy"
 AFTER_SNAPSHOT = paths.PC_ROOT / "defender-after.json"
-EXCLUDE_SCRIPT = Path(__file__).resolve().parent / "scripts" / "Exclude-Launchers.ps1"
 RECENT_LIMIT = 100
 SAC_STALE_AFTER = 30 * 60
 # Monitoring-window events: 1122 for ASR rules, and 1124 for ransomware protection.
 AUDIT_EVENTS = {1122: "asr", 1124: "folders"}
 
-_READ_SCRIPT = r"""
-[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'
-$s = Get-MpComputerStatus
-$names = @{}; Get-MpThreat | ForEach-Object { $names[[string]$_.ThreatID] = @{name=$_.ThreatName; severity=$_.SeverityID} }
-$threats = @(Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 50 | ForEach-Object {
-  $n = $names[[string]$_.ThreatID]
-  @{id=[string]$_.DetectionID; threatId=[string]$_.ThreatID; name=$n.name; severity=$n.severity; at=$_.InitialDetectionTime.ToString('o');
-    resources=@($_.Resources); process=$_.ProcessName; actionOk=[bool]$_.ActionSuccess; status=$_.ThreatStatusID} })
-$since = (Get-Date).AddDays(-1)
-# A block the user overrode does not count: the launcher that is running now is no longer blocked.
-$running = @{}; Get-Process | ForEach-Object { $running[$_.ProcessName.ToLower()] = 1 }
-$latest = @{}
-Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3077; StartTime=$since} -MaxEvents 200 |
-  ForEach-Object { if ($_.Message -match 'attempted to load (.+?) that' -and -not $latest[$Matches[1]]) { $latest[$Matches[1]] = $_.TimeCreated.ToString('o') } }
-$blocked = @($latest.Keys | Where-Object { -not $running[[IO.Path]::GetFileNameWithoutExtension($_).ToLower()] } |
-  ForEach-Object { @{path=$_; at=$latest[$_]} })
-$audit = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational'; Id=1122,1124; StartTime=$since} -MaxEvents 500 |
-  ForEach-Object { $p = if ($_.Message -match 'Process Name:\s*(.+)') { $Matches[1].Trim() } else { '' }; @{id=$_.Id; process=$p} })
-$av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName })
-$launchers = @(Get-ChildItem $env:ProgramFiles -Directory | ForEach-Object { Get-ChildItem $_.FullName -Filter *.exe -File } |
-  Where-Object { (Get-AuthenticodeSignature $_.FullName).SignerCertificate.Subject -match 'Local Signing' } | ForEach-Object FullName)
-@{ status = @{ mode=[string]$s.AMRunningMode; antivirus=[bool]$s.AntivirusEnabled; realtime=[bool]$s.RealTimeProtectionEnabled;
-    behavior=[bool]$s.BehaviorMonitorEnabled; tamper=[bool]$s.IsTamperProtected; signatures=$s.AntivirusSignatureLastUpdated.ToString('o');
-    signatureVersion=$s.AntivirusSignatureVersion; quickScan=$(if($s.QuickScanEndTime){$s.QuickScanEndTime.ToString('o')}else{''});
-    fullScan=$(if($s.FullScanEndTime){$s.FullScanEndTime.ToString('o')}else{''}) };
-   threats=$threats; blocked=$blocked; audit=$audit; antivirus=$av; launchers=$launchers } | ConvertTo-Json -Depth 5 -Compress
-"""
+# All of this is read inside the engine without a subprocess: Defender's state and detections from WMI, events with
+# EvtQuery and signatures with WinVerifyTrust (`win_native.py`). The read used to start powershell.exe every 15 minutes,
+# and once more for the signature of every new download.
+DEFENDER_NS = r"root\Microsoft\Windows\Defender"
+_BLOCKED_LOAD = re.compile(r"attempted to load (.+?) that")
+_PROCESS_NAME = re.compile(r"Process Name:\s*(.+)")
 
-_SIGNATURE_SCRIPT = (
-    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$s=Get-AuthenticodeSignature -LiteralPath $env:PP_TARGET;"
-    "@{status=[string]$s.Status;signer=[string]$s.SignerCertificate.Subject} | ConvertTo-Json -Compress"
-)
+
+def cim_time(value: Any) -> str:
+    """A WMI date (20261118000243.000000+000, UTC) as ISO in local time, or an empty string."""
+    text = str(value or "")
+    if len(text) < 14 or not text[:14].isdigit():
+        return ""
+    try:
+        stamp = datetime.strptime(text[:14], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+        micro = int(text[15:21]) if text[15:21].isdigit() else 0
+        return stamp.replace(microsecond=micro).astimezone().isoformat()
+    except ValueError:
+        return ""
+
+
+def _event_time(value: str) -> str:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")[:26] + "+00:00" if value.endswith("Z") else value)             .astimezone().isoformat()
+    except ValueError:
+        return value
+
+
+def read_defender() -> dict[str, Any]:
+    """What the PowerShell scripts used to read, with the same keys: status, threats, blocked, audit, antivirus and launchers."""
+    s = win_native.wmi_query(DEFENDER_NS, "SELECT * FROM MSFT_MpComputerStatus")[0]
+    names = {str(t.ThreatID): (t.ThreatName, t.SeverityID) for t in win_native.wmi_query(DEFENDER_NS, "SELECT * FROM MSFT_MpThreat")}
+    detections = sorted(win_native.wmi_query(DEFENDER_NS, "SELECT * FROM MSFT_MpThreatDetection"),
+                        key=lambda d: str(d.InitialDetectionTime or ""), reverse=True)[:50]
+    threats = []
+    for d in detections:
+        name, severity = names.get(str(d.ThreatID), (None, None))
+        threats.append({"id": str(d.DetectionID), "threatId": str(d.ThreatID), "name": name, "severity": severity,
+                        "at": cim_time(d.InitialDetectionTime), "resources": list(d.Resources or []),
+                        "process": d.ProcessName, "actionOk": bool(d.ActionSuccess), "status": d.ThreatStatusID})
+    # A block you overrode does not count: the launcher that is running now is no longer blocked.
+    running = {Path(name).stem.lower() for _parent, name in detached_start._processes().values()}
+    latest: dict[str, str] = {}
+    for event in win_native.events("Microsoft-Windows-CodeIntegrity/Operational", (3077,), 86_400_000, 200):
+        match = _BLOCKED_LOAD.search(event["message"])
+        if match and match.group(1) not in latest:
+            latest[match.group(1)] = _event_time(event["time"])
+    blocked = [{"path": path, "at": at} for path, at in latest.items()
+               if Path(path.replace("\\", "/")).stem.lower() not in running]
+    audit = []
+    for event in win_native.events("Microsoft-Windows-Windows Defender/Operational", (1122, 1124), 86_400_000, 500):
+        match = _PROCESS_NAME.search(event["message"])
+        audit.append({"id": event["id"], "process": match.group(1).strip() if match else ""})
+    antivirus = [a.displayName for a in win_native.wmi_query(r"root\SecurityCenter2", "SELECT displayName FROM AntiVirusProduct")]
+    return {
+        "status": {"mode": str(s.AMRunningMode or ""), "antivirus": bool(s.AntivirusEnabled), "realtime": bool(s.RealTimeProtectionEnabled),
+                   "behavior": bool(s.BehaviorMonitorEnabled), "tamper": bool(s.IsTamperProtected),
+                   "signatures": cim_time(s.AntivirusSignatureLastUpdated), "signatureVersion": s.AntivirusSignatureVersion,
+                   "quickScan": cim_time(s.QuickScanEndTime), "fullScan": cim_time(s.FullScanEndTime)},
+        "threats": threats, "blocked": blocked, "audit": audit, "antivirus": antivirus, "launchers": [],
+    }
 
 
 def _now_iso() -> str:
@@ -85,20 +117,11 @@ def _epoch(value: str) -> float:
 
 
 def _run(command: list[str], timeout: int, target: str = "") -> subprocess.CompletedProcess:
-    # The inherited PowerShell 7 module path stops Windows PowerShell from loading Get-AuthenticodeSignature (tested 2026-10-29).
-    # -Command pastes what follows it into the script text, so the path is passed through an environment variable.
-    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
-    if target:
-        env["PP_TARGET"] = target
+    # Runs MpCmdRun.exe alone, no PowerShell.
     return subprocess.run(
-        command, capture_output=True, timeout=timeout, env=env,
+        command, capture_output=True, timeout=timeout,
         creationflags=CREATE_NO_WINDOW | BELOW_NORMAL, startupinfo=hidden_window.startupinfo(),
     )
-def _powershell(script: str, target: str = "", timeout: int = 180) -> Any:
-    result = _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                   "-Command", script], timeout, target)
-    text = result.stdout.decode("utf-8", "replace").strip()
-    return json.loads(text) if text else {}
 
 
 def smart_app_control() -> int | None:
@@ -119,12 +142,6 @@ def excluded_processes(path: Path = AFTER_SNAPSHOT) -> set[str]:
     except (OSError, ValueError):
         return set()
     return {str(item).lower() for item in pref.get("ExclusionProcess") or []}
-
-
-def marked_excluded(launchers: list[str]) -> set[str]:
-    """Launchers whose installer excluded them with admin rights and left defender-exclusion.json beside them,
-    since the preference snapshot is not refreshed after a launcher is added."""
-    return {str(path).lower() for path in launchers if (Path(str(path)).parent / "defender-exclusion.json").is_file()}
 
 
 def assess(snapshot: dict[str, Any], sac: int | None, excluded: set[str], now: float | None = None) -> list[dict[str, str]]:
@@ -151,21 +168,14 @@ def assess(snapshot: dict[str, Any], sac: int | None, excluded: set[str], now: f
         issues.append({"level": "red", "title": "A threat wasn't removed", "text": "Unresolved threat: " + ", ".join(str(t.get("name") or t.get("threatId")) for t in active[:3])})
     # Disabled Smart App Control no longer blocks, so what was blocked before disabling it is not mentioned; recent blocks (last half hour) from other policies remain.
     recent = SAC_STALE_AFTER if sac != 1 else 86400
-    owner = [str(item.get("path")) for item in snapshot.get("blocked") or [] if isinstance(item, dict)
+    blocked_apps = [str(item.get("path")) for item in snapshot.get("blocked") or [] if isinstance(item, dict)
              and "\\program files\\" in str(item.get("path")).lower() and str(item.get("path")).lower().endswith(".exe")
              and now - _epoch(item.get("at", "")) <= recent]
     if sac == 1:
-        issues.append({"level": "red" if owner else "yellow", "title": "Smart App Control is on",
-                       "text": "Smart App Control blocks locally signed launchers" + (": " + ", ".join(Path(p).name for p in owner[:4]) if owner else ".")})
-    elif owner:
-        issues.append({"level": "red", "title": "Windows blocked a user launcher", "text": "Blocked by Windows: " + ", ".join(Path(p).name for p in owner[:4])})
-    if excluded:
-        excluded = excluded | marked_excluded(snapshot.get("launchers") or [])
-        missing = [path for path in snapshot.get("launchers") or [] if str(path).lower() not in excluded]
-        if missing:
-            command = f'& "{EXCLUDE_SCRIPT}"'
-            issues.append({"level": "yellow", "title": "New app not excluded from scanning",
-                           "text": "A new launcher has not yet been excluded from Defender scans. The user runs this command in an admin window:", "command": command})
+        issues.append({"level": "red" if blocked_apps else "yellow", "title": "Smart App Control is on",
+                       "text": "Smart App Control blocks locally signed launchers" + (": " + ", ".join(Path(p).name for p in blocked_apps[:4]) if blocked_apps else ".")})
+    elif blocked_apps:
+        issues.append({"level": "red", "title": "Windows blocked a user launcher", "text": "Blocked by Windows: " + ", ".join(Path(p).name for p in blocked_apps[:4])})
     return issues
 
 
@@ -212,8 +222,8 @@ class DefenderBridge:
     # -- Periodic reading -----------------------------------------------------
     def refresh(self) -> bool:
         try:
-            snapshot = _powershell(_READ_SCRIPT)
-        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            snapshot = read_defender()
+        except Exception as error:  # noqa: BLE001 - WMI or a log unavailable: retried next round
             self.read_error = str(error)[:300]
             return False
         if not isinstance(snapshot, dict) or not snapshot.get("status"):
@@ -249,6 +259,9 @@ class DefenderBridge:
     # -- Scan up to Downloads --------------------------------------------
     def scan_file(self, path: Path, reason: str) -> dict[str, Any]:
         record: dict[str, Any] = {"at": _now_iso(), "path": str(path), "reason": reason}
+        if media_disks.is_media(path):   # drives you excluded are never scanned
+            record["verdict"] = "skipped-media-disk"
+            return record
         try:
             result = _run([str(MP_CMD), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"], 600)
             output = result.stdout.decode("utf-8", "replace")
@@ -260,10 +273,10 @@ class DefenderBridge:
             record.update(verdict="error", detail=str(error)[:200])
         if path.suffix.lower() in (".exe", ".msi", ".msix", ".appx", ".dll", ".ps1", ".scr") and path.exists():
             try:
-                signature = _powershell(_SIGNATURE_SCRIPT, str(path), timeout=60)
+                signature = win_native.authenticode(str(path))
                 record["signature"] = signature.get("status", "")
-                record["signer"] = str(signature.get("signer", "")).split(",")[0].removeprefix("CN=")
-            except (OSError, subprocess.SubprocessError, ValueError):
+                record["signer"] = str(signature.get("subject", "")).split(",")[0].removeprefix("CN=")
+            except OSError:
                 record["signature"] = "unknown"
         with self.lock:
             self.scans.appendleft(record)
@@ -323,6 +336,7 @@ class DefenderBridge:
             snapshot = dict(self.snapshot)
         return assess(snapshot, smart_app_control(), excluded_processes())
 
+
     def view(self) -> dict[str, Any]:
         with self.lock:
             snapshot = dict(self.snapshot)
@@ -341,7 +355,7 @@ class DefenderBridge:
             "smartAppControl": smart_app_control(), "antivirus": snapshot.get("antivirus") or [],
             "threats": (snapshot.get("threats") or [])[:20], "scans": scans[:30],
             "audit": {"counts": counts, "processes": processes},
-            "issues": assess(snapshot, smart_app_control(), excluded_processes()),
+            "issues": self.issues(),
         }
 
     def shutdown(self) -> None:

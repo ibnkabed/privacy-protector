@@ -178,17 +178,21 @@ class MailWatchTests(unittest.TestCase):
             self.assertEqual(removed, ["m1"])
             self.assertEqual(watch.unread, {"m2": "promo", "m3": "clean"})
             watch.paint()
-            self.assertEqual(watch.badge_state()[0], "tan")
+            self.assertEqual(watch.badge_state()[0], "green")
             del watch.unread["m3"]
             watch.paint()
             del watch.unread["m2"]
             watch.paint()
-            self.assertEqual(badges, ["tan", "white", None])
+            # Ads are gray; with nothing new the envelope stays white while Outlook runs, and orange once it closes.
+            self.assertEqual(badges, ["green", "gray", "white"])
+            watch.state["outlook"] = "closed"
+            watch.paint()
+            self.assertEqual(badges, ["green", "gray", "white", "orange"])
             lines = (Path(tmp) / "mail-watch-events.ndjson").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(lines), 3)
             self.assertTrue(json.loads(lines[0])["removed"])
             view = MailWatch(Path(tmp), verdict).view()
-            self.assertEqual(view["today"], {"danger": 1, "promo": 1, "clean": 1})
+            self.assertEqual(view["today"], {"danger": 1, "suspect": 0, "promo": 1, "clean": 1})
             self.assertEqual(len(view["removed"]), 1)
 
     def test_click_opens_oldest_clean_mail_then_inbox(self):
@@ -227,15 +231,18 @@ class MailWatchTests(unittest.TestCase):
             self.assertFalse(got["removed"])
             self.assertEqual(watch.unread, {})
 
-    def test_read_mail_and_closed_outlook_show_no_envelope(self):
+    def test_read_mail_shows_white_envelope_and_closed_outlook_orange(self):
         with tempfile.TemporaryDirectory() as tmp:
             watch = MailWatch(Path(tmp), verdict)
             watch.state["outlook"] = "running"
             watch.handle([mail(unread=False)], lambda _: None)
-            self.assertEqual(watch.badge_state(), (None, ""))
+            self.assertEqual(watch.badge_state(), ("white", "No new mail"))
             watch.handle([mail(id="m9")], lambda _: None)
             watch.state["outlook"] = "closed"
-            self.assertEqual(watch.badge_state(), (None, ""))
+            self.assertEqual(watch.badge_state()[0], "orange")
+            watch.state.update(outlook="running", accountIssue="1 of 2 mail accounts connected: reconnect the missing one")
+            self.assertEqual(watch.badge_state()[0], "orange")   # A broken link outweighs healthy mail
+
 if __name__ == "__main__":
     unittest.main()
 

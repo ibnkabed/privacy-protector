@@ -48,7 +48,8 @@ COLORS = {
     "green": (52, 199, 89),
 }
 # Mail envelope: light brown is close to the Outlook envelope and draws attention to mail worth reading; white does not.
-MAIL_COLORS = {"tan": (222, 184, 108), "white": COLORS["white"]}
+MAIL_COLORS = {"blue": (30, 144, 255), "green": COLORS["green"], "orange": COLORS["orange"], "gray": (170, 170, 170),
+               "white": COLORS["white"]}
 MAIL_TITLE = "New Mail"
 ASSESS_EVERY = 120  # seconds between status checks
 FIRST_ASSESS_AFTER = 90  # engine startup grace period before first check
@@ -85,7 +86,7 @@ def traffic_icon(size: int = TRAY_SIZE, color: str = "white"):
         cy, r = (10 + index * 14) * unit, 5.5 * unit
         draw.ellipse((24 * unit - r, cy - r, 24 * unit + r, cy + r), fill=(*COLORS[color], 255))
     return image.resize((size, size), Image.LANCZOS)
-def envelope_icon(size: int = TRAY_SIZE, color: str = "tan"):
+def envelope_icon(size: int = TRAY_SIZE, color: str = "green"):
     """Closed envelope in a single color, with transparent cut-out flap lines. Drawn large then downscaled for smooth edges."""
     from PIL import Image, ImageDraw
 
@@ -343,32 +344,39 @@ _mail = {"icon": None, "level": None, "tip": ""}
 _mail_images: dict = {}
 
 
+_mail_apply_lock = threading.Lock()
+
+
 def _apply_mail() -> None:
-    icon, level, tip = _mail["icon"], _mail["level"], _mail["tip"]
-    if icon is None:
-        return
-    try:
-        if level:
-            if level not in _mail_images:
-                _mail_images[level] = envelope_icon(color=level)
-            icon.icon = _mail_images[level]
-            icon.title = (MAIL_TITLE + (" — " + tip if tip else ""))[:TIP_LIMIT]
-        icon.visible = bool(level)
-    except Exception as error:  # noqa: BLE001 - envelope does not crash the engine
-        logging.debug("tray: mail badge failed: %s", error)
+    """Called from the mail thread and from the envelope's thread when it starts, so it is locked: two calls at once
+    used to free the same image handle twice. The menu is not rebuilt here: it is rebuilt in the envelope's own
+    thread on right-click (`_icon_with_guid`), because tearing it down from the mail thread while it is shown
+    corrupts the engine's memory."""
+    with _mail_apply_lock:
+        icon, level, tip = _mail["icon"], _mail["level"], _mail["tip"]
+        if icon is None:
+            return
+        try:
+            if level:
+                if level not in _mail_images:
+                    _mail_images[level] = envelope_icon(color=level)
+                icon.icon = _mail_images[level]
+                icon.title = (tip or MAIL_TITLE)[:TIP_LIMIT]
+            icon.visible = bool(level)
+        except Exception as error:  # noqa: BLE001 - the envelope never brings the engine down
+            logging.debug("tray: mail badge failed: %s", error)
 
 
 def mail_badge(level: str | None, tip: str = "") -> None:
-    """Shows the envelope with its color (tan or white) or hides it (None). Called from the mail thread."""
+    """Shows the envelope in its colour (blue, orange, green, gray or white) or hides it (None). Called from the mail thread."""
     with _lock:
         _mail["level"], _mail["tip"] = level, tip
     _apply_mail()
 
 
-# Identity of each icon on Windows. Windows saves icon position by program
-# and its number, and all user apps in Python run under the same pythonw.exe; pystray sends `hID` instead of `uID`
-# so the number always arrives as 0. Thus attach the envelope to the key, then with number 1 attach to WiFi Talk icon.
-# A fixed GUID that does not repeat.
+# Each icon's identity in Windows. Windows remembers an icon's place by program and number, and every
+# Python app runs as the same pythonw.exe; pystray sends `hID` instead of `uID`, so the number is always 0
+# and icons stuck to each other. A fixed GUID never repeats.
 KEY_ICON_GUID = "6e721b52-7610-43a5-8ecf-7ee4c4f4c632"
 MAIL_ICON_GUID = "6860888b-c93c-44ed-bb33-6ccff841001b"
 NIF_GUID = 0x20
@@ -376,15 +384,27 @@ NIM_ADD, NIM_DELETE = 0, 2
 
 
 def _icon_with_guid(pystray, guid: str):
-    """pystray icon with its own GUID identity, so Windows does not link it to another icon."""
+    """A pystray icon with its own GUID identity, which Windows does not tie to another icon."""
     import uuid
 
     base = pystray.Icon
     if not hasattr(base, "_message"):
-        return base  # non-Windows
+        return base  # not Windows
     raw = uuid.UUID(guid)
 
     class Icon(base):
+        def _on_notify(self, wparam, lparam):
+            # Windows builds the menu once, so it is rebuilt here, in the icon's own thread right before it shows:
+            # "Copy code" appears with blue and disappears after, and no other thread ever touches the menu.
+            from pystray._util import win32
+
+            if lparam == win32.WM_RBUTTONUP:
+                try:
+                    self._update_menu()
+                except Exception as error:  # noqa: BLE001 - the previous menu stays
+                    logging.debug("tray: menu rebuild failed: %s", error)
+            return super()._on_notify(wparam, lparam)
+
         def _message(self, code, flags, **kwargs):
             from pystray._util import win32
 
@@ -401,16 +421,20 @@ def _icon_with_guid(pystray, guid: str):
                     **{"uFlags": message_flags, **identity}, **extra))
 
             if code == NIM_ADD and not getattr(self, "_no_guid", False):
-                # Icon remaining from a previous process that ended abruptly prevents adding the same GUID, so delete first.
+                # An icon left by a process that ended suddenly blocks adding the same GUID, so it is deleted first.
                 send(NIM_DELETE, 0)
             if not send(code, flags, **kwargs) and code == NIM_ADD and not getattr(self, "_no_guid", False):
-                # Windows rejected the GUID because it was registered for another program path: add icon by number.
+                # Windows refused the GUID because it was registered for another program path: add the icon by number.
                 self._no_guid = True
                 send(code, flags, **kwargs)
 
     return Icon
-def start_mail(on_click) -> object | None:
-    """Mail envelope: a secondary icon in the engine process, hidden until an unread message arrives."""
+
+
+def start_mail(on_click, on_copy=None, on_sync=None) -> object | None:
+    """The mail envelope: a second icon in the engine process, shown while Outlook runs (white when nothing is new) and
+    hidden when it closes. When blue, its menu shows "Copy code" first: it copies the newest code and marks that
+    message read without opening it."""
     try:
         import pystray
     except ImportError:
@@ -420,7 +444,7 @@ def start_mail(on_click) -> object | None:
         try:
             import ctypes
 
-            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # Let Outlook come forward on user click
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # so Outlook comes forward on your click
         except Exception:  # noqa: BLE001
             pass
         on_click()
@@ -432,9 +456,13 @@ def start_mail(on_click) -> object | None:
 
     try:
         icon = _icon_with_guid(pystray, MAIL_ICON_GUID)("privacy-protector-mail", envelope_icon(), MAIL_TITLE,
-                            pystray.Menu(pystray.MenuItem("Open Inbox", clicked, default=True)))
+                            pystray.Menu(pystray.MenuItem("Copy code", lambda icon, item: on_copy(),
+                                                          visible=lambda item: bool(on_copy) and _mail["level"] == "blue"),
+                                         pystray.MenuItem("Update mail accounts (F9)", lambda icon, item: on_sync(),
+                                                          visible=lambda item: bool(on_sync)),
+                                         pystray.MenuItem("Open Inbox", clicked, default=True)))
     except Exception as error:  # noqa: BLE001
-        logging.warning("Failed to create mail envelope: %s", error)
+        logging.warning("could not create the mail envelope: %s", error)
         return None
     threading.Thread(target=icon.run, kwargs={"setup": setup}, name="tray-mail", daemon=True).start()
     return icon

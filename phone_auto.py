@@ -42,6 +42,9 @@ def _now_iso() -> str:
 
 
 class PhoneAutoProtection:
+    # Only these fields of each classified domain are read, so only they are copied.
+    ENTRY_FIELDS = ("aiVerdict", "appBundles", "appContexts", "category")
+
     def __init__(self, data_directory: Path, policy: Any, classifier: Any, reviewer: Any,
                  activity: Any, invalidate: Any = None):
         self.path = Path(data_directory) / "phone-auto-decisions.ndjson"
@@ -108,7 +111,7 @@ class PhoneAutoProtection:
 
     def apply_verdicts(self) -> int:
         """Blocks every reviewed domain where the gates converge and the user has made no decision."""
-        domains = self.classifier.snapshot().get("domains", {})
+        domains = self.classifier.snapshot(fields=self.ENTRY_FIELDS).get("domains", {})
         existing = self.policy.snapshot().get("domains", {})
         blocked = 0
         for domain, entry in domains.items():
@@ -147,7 +150,7 @@ class PhoneAutoProtection:
         return counts
 
     def guard(self) -> int:
-        domains = self.classifier.snapshot().get("domains", {})
+        domains = self.classifier.snapshot(fields=self.ENTRY_FIELDS).get("domains", {})
         policy = self.policy.snapshot().get("domains", {})
         storms = self._recent_blocked_counts()
         released = 0

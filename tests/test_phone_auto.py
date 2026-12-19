@@ -15,7 +15,7 @@ class Policy:
     def __init__(self, domains=None):
         self.domains = dict(domains or {})
 
-    def snapshot(self):
+    def snapshot(self, fields=None):
         return {"domains": {k: dict(v) for k, v in self.domains.items()}}
 
     def update(self, domain, action, label=None, note=None, source=None):
@@ -26,7 +26,7 @@ class Classifier:
     def __init__(self, domains):
         self.domains = domains
 
-    def snapshot(self):
+    def snapshot(self, fields=None):
         return {"domains": self.domains}
 
 

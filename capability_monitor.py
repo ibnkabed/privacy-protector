@@ -38,8 +38,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 import capability_judge
-import hidden_window
 import paths
+import win_native
 
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000
@@ -55,12 +55,27 @@ REGISTRY_POLL_SECONDS = 600.0
 SAVE_SECONDS = 60.0
 # Two uses of the same program less than half an hour apart belong to one chain.
 MERGE_GAP_SECONDS = 1800.0
-# The task copies every 5 minutes; a copy older than 20 minutes means copying has stopped.
+# The task copies every 10 minutes; a copy older than 20 minutes means copying has stopped.
+# The age counts from the last copy or from Windows start, whichever is later: a computer that was off copies
+# nothing, and the Windows log keeps what happens after start, so the next copy catches up.
 HISTORY_STALE_SECONDS = 20 * 60
 # Windows keeps about seven days; a longer gap may have lost events.
 HISTORY_RETENTION_SECONDS = 6 * 86400
 LINK_WINDOW_SECONDS = 2 * 3600
 LINK_MARGIN_SECONDS = 5.0
+
+
+def windows_boot_time() -> float:
+    """Windows start time (epoch), from the kernel tick counter without a subprocess; 0 when unavailable."""
+    if not IS_WINDOWS:
+        return 0.0
+    try:
+        tick = ctypes.windll.kernel32.GetTickCount64
+        tick.restype = ctypes.c_ulonglong
+        return time.time() - tick() / 1000.0
+    except (OSError, AttributeError):
+        return 0.0
+
 
 CAPABILITY_LABELS = {
     "location": "Location",
@@ -377,74 +392,28 @@ def read_history(snapshot_dir: Path, work_dir: Path, cursors: dict[str, Any]) ->
 # ---------------------------------------------------------------------------
 # File and package identity
 # ---------------------------------------------------------------------------
-_UTF8_PREFIX = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; "
 
-_IDENTITY_SCRIPT = _UTF8_PREFIX + r"""
-$in = $env:PP_IDENTITY_INPUT | ConvertFrom-Json
-$files = foreach ($p in @($in.paths)) {
-  if (Test-Path -LiteralPath $p -PathType Leaf) {
-    $s = Get-AuthenticodeSignature -LiteralPath $p
-    $v = (Get-Item -LiteralPath $p).VersionInfo
-    $signer = ''
-    if ($s.SignerCertificate) { $signer = $s.SignerCertificate.GetNameInfo('SimpleName', $false) }
-    [pscustomobject]@{ path = $p; exists = $true; status = [string]$s.Status; signer = $signer;
-      company = $v.CompanyName; product = $v.ProductName; fileVersion = $v.FileVersion }
-  } else { [pscustomobject]@{ path = $p; exists = $false } }
-}
-$packages = @()
-if (@($in.packages).Count -gt 0) {
-  $all = Get-AppxPackage
-  $packages = foreach ($f in @($in.packages)) {
-    $a = $all | Where-Object { $_.PackageFamilyName -eq $f } | Select-Object -First 1
-    if ($a) { [pscustomobject]@{ package = $f; exists = $true; version = [string]$a.Version; publisher = $a.Publisher;
-      signatureKind = [string]$a.SignatureKind } }
-    else { [pscustomobject]@{ package = $f; exists = $false } }
-  }
-}
-@{ files = @($files); packages = @($packages) } | ConvertTo-Json -Depth 4 -Compress
-"""
-
-_CMDLINE_SCRIPT = _UTF8_PREFIX + r"""
-$p = Get-CimInstance Win32_Process -Filter "ProcessId = $env:PP_PID"
-if ($p) { @{ commandLine = $p.CommandLine; parent = $p.ParentProcessId } | ConvertTo-Json -Compress }
-"""
-
-
-def _powershell(script: str, env: dict[str, str], timeout: float = 120.0) -> str:
-    environment = {**os.environ, **env}
-    # The inherited PowerShell 7 module path makes Windows PowerShell load the wrong security module,
-    # so Get-AuthenticodeSignature silently returns nothing; PSModulePath is pinned to the Windows PowerShell paths.
-    windir = os.environ.get("SystemRoot", r"C:\Windows")
-    environment["PSModulePath"] = ";".join((
-        os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "WindowsPowerShell", "Modules"),
-        os.path.join(windir, "system32", "WindowsPowerShell", "v1.0", "Modules"),
-    ))
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-        capture_output=True, timeout=timeout, env=environment, creationflags=CREATE_NO_WINDOW, startupinfo=hidden_window.startupinfo(),
-    )
-    return result.stdout.decode("utf-8", "replace").strip()
+# The identity is read inside the engine: the signature with WinVerifyTrust, the version from the file resource,
+# the package from the packaging API and the command line with NtQueryInformationProcess (`win_native.py`).
+_SIGNATURE_KIND = {"Valid": "valid", "NotSigned": "unsigned", "HashMismatch": "invalid", "NotTrusted": "invalid",
+                   "Incompatible": "invalid"}
 
 
 def resolve_identities(paths: list[str], packages: list[str]) -> dict[str, dict[str, Any]]:
     """Signature and version for each file, version and publisher for each package; keyed by identity_key."""
     if not IS_WINDOWS or not (paths or packages):
         return {}
-    output = _powershell(_IDENTITY_SCRIPT, {"PP_IDENTITY_INPUT": json.dumps({"paths": paths, "packages": packages})})
-    payload = json.loads(output) if output else {}
     found: dict[str, dict[str, Any]] = {}
-    for item in payload.get("files") or []:
-        if not isinstance(item, dict):
-            continue
-        path = str(item.get("path") or "")
-        info: dict[str, Any] = {"exists": bool(item.get("exists"))}
+    for path in paths:
+        info: dict[str, Any] = {"exists": os.path.isfile(path)}
         if info["exists"]:
-            status = str(item.get("status") or "")
+            signature = win_native.authenticode(path)
+            version = win_native.version_info(path)
+            status = signature.get("status") or ""
             info.update(
-                signature={"Valid": "valid", "NotSigned": "unsigned", "HashMismatch": "invalid",
-                           "NotTrusted": "invalid", "Incompatible": "invalid"}.get(status, "unknown"),
-                signatureStatus=status, signer=item.get("signer") or "", company=item.get("company") or "",
-                product=item.get("product") or "", version=item.get("fileVersion") or "",
+                signature=_SIGNATURE_KIND.get(status, "unknown"), signatureStatus=status, signer=signature.get("signer") or "",
+                company=version.get("CompanyName") or "", product=version.get("ProductName") or "",
+                version=version.get("FileVersion") or "",
             )
             try:
                 stat = os.stat(path)
@@ -452,14 +421,12 @@ def resolve_identities(paths: list[str], packages: list[str]) -> dict[str, dict[
             except OSError:
                 pass
         found["path:" + path.lower()] = info
-    for item in payload.get("packages") or []:
-        if not isinstance(item, dict):
-            continue
-        info = {"exists": bool(item.get("exists"))}
-        if info["exists"]:
-            info.update(version=item.get("version") or "", signer=item.get("publisher") or "",
-                        signature="valid", signatureStatus=item.get("signatureKind") or "")
-        found["pkg:" + str(item.get("package") or "").lower()] = info
+    for package in packages:
+        item = win_native.package_info(package)
+        info = {"exists": bool(item)}
+        if item:
+            info.update(version=item["version"], signer=item["publisher"], signature="valid", signatureStatus=item["signatureKind"])
+        found["pkg:" + package.lower()] = info
     return found
 
 
@@ -490,13 +457,8 @@ def process_details(pid: int) -> dict[str, Any]:
     finally:
         kernel32.CloseHandle(handle)
     if INTERPRETER_NAMES.search(details.get("name", "")):
-        try:
-            output = _powershell(_CMDLINE_SCRIPT, {"PP_PID": str(int(pid))}, timeout=30)
-            info = json.loads(output) if output else {}
-            details["commandLine"] = str(info.get("commandLine") or "")[:2000]
-            details["script"] = script_from_command(details["commandLine"])
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
+        details["commandLine"] = win_native.command_line(int(pid))[:2000]
+        details["script"] = script_from_command(details["commandLine"])
     family = package_family_from_path(details.get("path", ""))
     if family:
         details["package"] = family
@@ -549,6 +511,7 @@ class CapabilityMonitor:
         process_resolver: Callable[[int], dict[str, Any]] = process_details,
         process_alive: Callable[[int, float], bool] | None = None,
         clock: Callable[[], float] = _now,
+        boot_time: Callable[[], float] | None = None,
     ):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -563,6 +526,7 @@ class CapabilityMonitor:
         self.process_resolver = process_resolver
         self.process_alive = process_alive or process_is_alive
         self.clock = clock
+        self.boot_time = boot_time or windows_boot_time
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.threads: list[threading.Thread] = []
@@ -807,7 +771,7 @@ class CapabilityMonitor:
             return 0
         status["lastCopyAt"] = copied
         now = self.clock()
-        status["state"] = "live" if now - copied <= HISTORY_STALE_SECONDS else "stale"
+        status["state"] = "live" if now - max(copied, self.boot_time()) <= HISTORY_STALE_SECONDS else "stale"
         if copied <= float(self.state.get("historyCopyIngested") or 0.0):
             return 0
         try:

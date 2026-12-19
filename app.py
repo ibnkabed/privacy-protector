@@ -47,6 +47,8 @@ from program_inventory import ProgramInventory
 from defender_bridge import DefenderBridge
 from mail_watch import MailWatch
 import mail_images
+import mail_links
+import mail_threats
 from temp_cleanup import TempCleanup
 import detached_start
 import tray_icon
@@ -2086,6 +2088,7 @@ class AppState:
         self.settings: Any = None
         self.features: Any = None
         self.listeners: Any = None
+        self.link_gate: Any = None  # mail_links.LinkGate: the /go pass for a click on a link in an e-mail
 
     @property
     def listening_host(self) -> str:
@@ -2221,6 +2224,20 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             # "Moonlit Night" is the only painting
             self.path = "/orbit.html"
             super().do_GET()
+            return
+        if path == "/go":   # the pass for a click on a link in an e-mail (mail_links.py)
+            target = self.state.link_gate.open((query.get("u") or [""])[0], (query.get("s") or [""])[0]) \
+                if self.state.link_gate is not None else None
+            if target is None:
+                self._json({"error": "unknown link"}, HTTPStatus.FORBIDDEN)
+                return
+            self.state.resolver.cache.invalidate(mail_links.host_of(target))
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", target)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
         if path == "/api/health":
             self._json({"ok": True})
@@ -3191,7 +3208,16 @@ def main() -> None:
                 policy.update(host, "monitor", note=mail_images.REASON, source="phone-auto")
 
     mail = MailWatch(PC_ROOT, mail_verdict, badge=None if args.no_tray else tray_icon.mail_badge,
-                     on_images=release_mail_images)
+                     on_images=release_mail_images, scanner=lambda path: defender.scan_file(path, "mail-attachment"))
+    # A click on a link in an e-mail is not stopped by a block, unless it is a security problem or a host you
+    # blocked yourself.
+    mail.links = mail_links.LinkGate(
+        PC_ROOT, mail.blocked,
+        lambda url: bool(mail_threats.listed_url(url) or mail_threats.listed_host(mail_links.host_of(url))),
+        lambda host: (pc_policy.snapshot()["domains"].get(host) or {}).get("source") == "pc-user",
+        base=f"http://127.0.0.1:{args.web_port}/go?")
+    resolver.link_pass = mail.links.passing
+    state.link_gate = mail.links
     pc.mail = mail
     # Cleaning temporary files: daily at 9 pm, and the first time only after you approve what it deletes.
     cleanup = TempCleanup(PC_ROOT)
@@ -3218,7 +3244,13 @@ def main() -> None:
     features.start()
     tray = None if args.no_tray else tray_icon.start(f"http://127.0.0.1:{args.web_port}")
     if not args.no_tray and user_settings.enabled("outlook"):
-        tray_icon.start_mail(mail.request_show)
+        tray_icon.start_mail(mail.request_show, mail.request_copy, mail.request_sync)
+    try:   # each thread's name and Windows ID, so the one taking the processor can be named (thread_map.py)
+        import thread_map
+
+        thread_map.start(PC_ROOT / "threads.json")
+    except Exception as exc:  # noqa: BLE001 - a measuring aid never stops protection
+        logging.warning("thread map unavailable: %s", exc)
     try:
         dashboard.serve_forever()
     except KeyboardInterrupt:
