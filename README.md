@@ -144,6 +144,10 @@ app never injects code, never bypasses app checks, and never modifies an app.
   a program path, your name, or your files. Your keys are stored only in your local data folder.
 - **Public tracker lists** are plain files downloaded from their publishers; only the file is requested, and no
   domain you visit is sent.
+- **Mail checking** reads each new message on this PC only. With it on, the app downloads four public phishing and
+  malware lists every 6 hours (only the files are requested), fetches a message's own images from their sender's
+  host, skipping blocked and tracking hosts, so they show at their size, and has Defender scan attachments
+  locally. No message, address or link is sent anywhere.
 - **The dashboard** listens on `127.0.0.1` only, refuses requests that name another host (DNS rebinding),
   and accepts changes only with a per-run session token, so a web page open in your browser cannot drive it.
 
@@ -243,7 +247,8 @@ sign through [SignPath](https://signpath.io) once a certificate is available.
   requested by the user or the person installing or operating it. The only connections it makes on its own are
   DNS-over-HTTPS lookups for the names your devices ask for, and a bounded fetch of a domain's public HTTPS page
   title during its study. Public tracker lists, when you turn them on, download three list files and send nothing
-  about you; AI review, when you turn it on, contacts only the providers you configure.
+  about you; mail checking, when you turn it on, downloads four threat-list files and fetches the images of
+  messages you receive, skipping blocked hosts; AI review, when you turn it on, contacts only the providers you configure.
 
 ## License
 
