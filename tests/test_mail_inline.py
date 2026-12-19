@@ -62,13 +62,13 @@ class UnrenderableTests(unittest.TestCase):
         self.assertTrue(got["https://a.example/1.png"].startswith(b"\x89PNG"))
 
     def test_blocked_host_never_fetched(self):
-        with mock.patch("requests.get") as get:
+        with mock.patch.object(mail_inline, "_open") as get:
             self.assertIsNone(mail_inline.fetch("https://ads.example/a.png", lambda host: host == "ads.example"))
         get.assert_not_called()
 
     def test_redirect_to_blocked_host_stops(self):
-        hop = mock.Mock(is_redirect=True, headers={"Location": "https://ads.example/b.png"})
-        with mock.patch("requests.get", return_value=hop) as get:
+        hop = (302, {"Location": "https://ads.example/b.png"}, mock.Mock())
+        with mock.patch.object(mail_inline, "_open", return_value=hop) as get:
             self.assertIsNone(mail_inline.fetch("https://cdn.example/a.png", lambda host: host == "ads.example"))
         self.assertEqual(get.call_count, 1)
 

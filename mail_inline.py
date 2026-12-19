@@ -16,10 +16,12 @@ import io
 import logging
 import re
 import tempfile
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import mail_images
 
@@ -52,26 +54,42 @@ def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().rstrip(".")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # noqa: ANN002, ANN003 - redirects are followed by hand
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _open(url: str) -> tuple[int, dict[str, str], Any]:
+    """One request without following redirects: (status, headers, readable body)."""
+    request = urllib.request.Request(url, headers=HEADERS)
+    try:
+        response = _OPENER.open(request, timeout=TIMEOUT)
+    except urllib.error.HTTPError as error:   # a 3xx comes back here when redirects are not followed
+        return error.code, dict(error.headers or {}), error
+    return response.status, dict(response.headers), response
+
+
 def fetch(url: str, blocked: Callable[[str], bool]) -> tuple[str, bytes] | None:
     """Fetches the image as Outlook does, following redirects by hand so none passes a blocked host. Returns (type, data)."""
-    import requests
-
     for _ in range(5):
         host = _host(url)
         if not host or blocked(host) or urlsplit(url).scheme not in ("http", "https"):
             return None
-        response = requests.get(url, headers=HEADERS, timeout=TIMEOUT, allow_redirects=False, stream=True)
+        status, headers, body = _open(url)
         try:
-            if response.is_redirect:
-                url = requests.compat.urljoin(url, response.headers.get("Location", ""))
+            if status in (301, 302, 303, 307, 308):
+                url = urljoin(url, headers.get("Location", ""))
                 continue
-            if response.status_code != 200:
+            if status != 200:
                 return None
-            kind = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-            data = response.raw.read(MAX_BYTES + 1, decode_content=True)
+            kind = headers.get("Content-Type", "").split(";")[0].strip().lower()
+            data = body.read(MAX_BYTES + 1)
             return (kind, data) if len(data) <= MAX_BYTES else None
         finally:
-            response.close()
+            body.close()
     return None
 
 
