@@ -1,5 +1,6 @@
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -23,7 +24,7 @@ class FirstStartTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder) / "not" / "made" / "yet"
             port = free_port()
-            env = {**os.environ, "PRIVACY_PROTECTOR_DATA_DIR": str(data), "PYTHONUTF8": "1"}
+            env = {**os.environ, "PRIVACY_PROTECTOR_DATA_DIR": str(data), "PYTHONUTF8": "1", "PYTHONFAULTHANDLER": "1"}
             engine = subprocess.Popen([sys.executable, str(ROOT / "app.py"), "--attached", "--no-tray", "--dns-port", str(free_port()),
                                        "--web-port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             try:
@@ -35,8 +36,13 @@ class FirstStartTests(unittest.TestCase):
                             answer = json.loads(reply.read().decode("utf-8"))
                     except OSError:
                         time.sleep(0.3)
-                if answer is None and engine.poll() is not None:     # it stopped: show why
-                    self.fail(engine.stderr.read().decode("utf-8", "replace")[-3000:])
+                if answer is None:     # it stopped or hangs: show why (faulthandler prints every thread on SIGABRT)
+                    if engine.poll() is None and hasattr(signal, "SIGABRT"):
+                        engine.send_signal(signal.SIGABRT)
+                    elif engine.poll() is None:
+                        engine.kill()
+                    _, err = engine.communicate(timeout=20)
+                    self.fail(err.decode("utf-8", "replace")[-6000:])
                 self.assertEqual(answer, {"ok": True})
             finally:
                 engine.kill()
