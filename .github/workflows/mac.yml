@@ -29,8 +29,8 @@ jobs:
       - name: Run the engine's tests
         env:
           PYTHONUTF8: "1"
+          PYTHONPATH: tests
         # The parts that run on a Mac (the Windows-only parts have their own tests on windows-latest in tests.yml).
-        working-directory: tests
         run: >-
           python -m unittest -v test_mac test_core test_dns_engine test_domain_classifier test_link_phone_domains
           test_phone_auto test_pc_address test_ai_review test_color_judge test_local_decider test_model_ledger
