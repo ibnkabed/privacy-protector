@@ -25,7 +25,7 @@ class FirstStartTests(unittest.TestCase):
             port = free_port()
             env = {**os.environ, "PRIVACY_PROTECTOR_DATA_DIR": str(data), "PYTHONUTF8": "1"}
             engine = subprocess.Popen([sys.executable, str(ROOT / "app.py"), "--attached", "--no-tray", "--dns-port", str(free_port()),
-                                       "--web-port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                       "--web-port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             try:
                 answer = None
                 deadline = time.monotonic() + 30
@@ -35,6 +35,8 @@ class FirstStartTests(unittest.TestCase):
                             answer = json.loads(reply.read().decode("utf-8"))
                     except OSError:
                         time.sleep(0.3)
+                if answer is None and engine.poll() is not None:     # it stopped: show why
+                    self.fail(engine.stderr.read().decode("utf-8", "replace")[-3000:])
                 self.assertEqual(answer, {"ok": True})
             finally:
                 engine.kill()
