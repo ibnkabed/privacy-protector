@@ -2929,6 +2929,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class DashboardServer(ThreadingHTTPServer):
+    """The dashboard's server without the reverse name lookup HTTPServer makes on start (socket.getfqdn), which
+    waits for half a minute or more on a Mac whose network has no reverse DNS."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name, self.server_port = str(host), int(port)
+
+
 class ThreadingUDPServer6(ThreadingUDPServer):
     address_family = socket.AF_INET6
 
@@ -3193,7 +3203,7 @@ def main() -> None:
     deadline = time.monotonic() + (10.0 if args.handoff else 0.0)
     while True:  # the dashboard port is released when the predecessors exit, like the names port
         try:
-            dashboard = ThreadingHTTPServer((args.web_host, args.web_port), DashboardHandler)
+            dashboard = DashboardServer((args.web_host, args.web_port), DashboardHandler)
             break
         except OSError:
             if time.monotonic() >= deadline:
