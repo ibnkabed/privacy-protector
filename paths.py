@@ -4,7 +4,7 @@ r"""Where Privacy Protector reads its bundled files and keeps its data.
   installed exe this is the unpacked bundle.
 - DATA_ROOT: everything the app writes. `PRIVACY_PROTECTOR_DATA_DIR` wins; the
   otherwise %LOCALAPPDATA%\PrivacyProtector\data, the same folder version 1 used, so an
-  upgrade keeps your rules and history.
+  upgrade keeps your rules and history; on a Mac ~/Library/Application Support/Privacy Protector/data.
 """
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ def _data_root() -> Path:
     override = os.environ.get("PRIVACY_PROTECTOR_DATA_DIR", "").strip()
     if override:
         return Path(override).expanduser().resolve()
+    if sys.platform == "darwin":       # Privacy Protector for Mac
+        return Path.home() / "Library" / "Application Support" / "Privacy Protector" / "data"
     return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "PrivacyProtector" / "data"
 
 

@@ -49,6 +49,10 @@ class Features:
         self.dns = dns
         self.switches = switches
         self.capabilities = capabilities
+        if run_script is None and sys.platform == "darwin":
+            # A Mac needs no script: phone protection only listens on port 53, and macOS's own firewall asks
+            # once whether the app may accept incoming connections.
+            run_script = lambda *args, **kwargs: True  # noqa: E731
         if run_script is None:
             import elevated
 

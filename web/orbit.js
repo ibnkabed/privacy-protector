@@ -7,7 +7,10 @@ const PC_STATE = {"protected":"protected: needed by the program","auto-blocked":
 const RANK = {red:3,orange:2,"":1,green:0};
 const CAP_VERDICT = {deny:"deny",undetermined:"undetermined",monitor:"monitor",allow:"allow"};
 const CORE_KEY = "__core__";
-let device = (()=>{try{return localStorage.getItem("pp-device")||"pc"}catch(e){return "pc"}})();
+/* Privacy Protector for Mac protects the phone only: the PC view and the Windows-only panels are hidden there. */
+const MAC = /Mac/.test(navigator.platform||navigator.userAgent||"");
+document.documentElement.classList.toggle("mac", MAC);
+let device = MAC ? "phone" : (()=>{try{return localStorage.getItem("pp-device")||"pc"}catch(e){return "pc"}})();
 let st = {}, pcItems = [], pcPrograms = [], capGroups = [], phoneApps = [], classes = {}, policy = {}, view = null, sel = null, profiles = [];
 /* The judge model, when configured, is responsible for the planet and nucleus colors: every new red or yellow state is shown to it once; it either approves, downgrades it to no color, or raises it to red. Until it answers, the code's color remains. Engine alerts are determined by the code alone. */
 let judged = {}, judgeAt = 0;

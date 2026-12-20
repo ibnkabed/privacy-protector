@@ -105,14 +105,14 @@ const SWITCH_ROWS=[["phone","Phone protection","DNS protection for a phone that 
   ["outlook","Outlook mail","Checks new mail in classic Outlook and removes dangerous messages"],
   ["defender","Windows Defender","Shows Defender's state and asks it to scan new downloads; never changes its settings"],
   ["tempCleanup","Temp cleanup","Deletes old temporary files daily at 9 pm, after you approve the first run"],
-  ["models","AI review","A second reading of unclear domains by AI providers you add below, with your own keys"]];
+  ["models","AI review","A second reading of unclear domains by AI providers you add below, with your own keys"]].filter(([k])=>!MAC||!["pc","capabilities","outlook","defender","tempCleanup"].includes(k));
 const KIND_ROWS=[["microphone","Microphone"],["webcam","Camera"],["location","Location"],["contacts","Contacts"]];
 function choice(key){const c=tools.settings?.settings;if(!c)return false;return key==="capabilities"?!!c.capabilities?.enabled:!!c[key]}
 function switchBtn(key,on,label){return `<button class="sw${on?" on":""}" data-t="set" data-k="${esc(key)}" aria-pressed="${on}">${esc(label)}: ${on?"On":"Off"}</button>`}
 function choicesHtml(){
   const v=tools.settings; if(!v)return `<div class="empty">…</div>`;
   const c=v.settings||{}, caps=c.capabilities||{};
-  return `<div class="lg-key">Everything is off until you turn it on. Each switch works at once; turning one off removes what it changed in Windows.</div>
+  return `<div class="lg-key">${MAC?"Everything is off until you turn it on. Each switch works at once. On a Mac, Privacy Protector protects your phone: this Mac is its DNS server.":"Everything is off until you turn it on. Each switch works at once; turning one off removes what it changed in Windows."}</div>
     ${v.lastError?`<div class="dom orange"><div class="t">${esc(v.lastError)}</div><div class="l">Windows asks for approval once; try the switch again and approve it.</div></div>`:""}
     ${v.dns?.error?`<div class="dom red"><div class="t">${esc(v.dns.error)}</div></div>`:""}
     ${SWITCH_ROWS.map(([k,l,d])=>`<div class="dom"><div class="btns">${switchBtn(k,choice(k),l)}</div><div class="l mut">${esc(d)}</div>
@@ -157,7 +157,7 @@ async function loadSettings(){
 }
 async function saveSettings(patch,msg){
   const busy=patch.phone!==undefined||patch.pc!==undefined;
-  if(busy)note("Windows may ask for approval…",6000);
+  if(busy)note(MAC?"macOS may ask to allow incoming connections…":"Windows may ask for approval…",6000);
   tools.settings=await send("POST","/api/settings",patch); applyLanguage();
   note(tools.settings.lastError||msg||"Saved",tools.settings.lastError?7000:2600);
   await reloadSlow(); if(view==="open-settings")drawSettings();
@@ -167,9 +167,9 @@ function showWizard(){
   if($("#wizard"))return;
   const w=document.createElement("div"); w.id="wizard"; w.className="pop show wide";
   w.innerHTML=`<h2>Welcome to Privacy Protector</h2><div class="mut">What do you want to protect? You can change this any time in Settings.</div>
-    <div class="btns gap8"><button data-t="wiz" data-v="phone">My phone</button><button data-t="wiz" data-v="pc">This PC</button>
-      <button data-t="wiz" data-v="both">Both</button><button data-t="wiz" data-v="none">Nothing yet, just look</button></div>
-    <div class="mut gap8">Protecting the phone or the PC changes Windows DNS or firewall settings, so Windows asks for approval once. Turning it off later restores everything.</div>`;
+    <div class="btns gap8"><button data-t="wiz" data-v="phone">My phone</button>${MAC?"":`<button data-t="wiz" data-v="pc">This PC</button>
+      <button data-t="wiz" data-v="both">Both</button>`}<button data-t="wiz" data-v="none">Nothing yet, just look</button></div>
+    <div class="mut gap8">${MAC?"Your phone uses this Mac as its DNS server. macOS may ask once whether Privacy Protector may accept incoming connections: allow it.":"Protecting the phone or the PC changes Windows DNS or firewall settings, so Windows asks for approval once. Turning it off later restores everything."}</div>`;
   document.body.appendChild(w);
 }
 async function settingsClick(b){

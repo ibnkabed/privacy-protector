@@ -39,3 +39,6 @@ Desktop.ini
 /build/
 /dist/
 /backups/
+
+mac/dist/
+mac/build/

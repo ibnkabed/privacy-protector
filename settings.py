@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -46,6 +47,10 @@ DEFAULTS: dict[str, Any] = {
     "models": False,
 }
 SWITCHES = ("phone", "pc", "trackerLists", "outlook", "defender", "tempCleanup", "models")
+# Privacy Protector for Mac protects the phone only: PC protection, device access, Outlook, Defender and the temp
+# cleanup read or change Windows itself and have no macOS counterpart here, so they stay off on a Mac.
+MAC = sys.platform == "darwin"
+WINDOWS_ONLY = ("pc", "outlook", "defender", "tempCleanup")
 
 
 def _now() -> str:
@@ -70,6 +75,10 @@ def normalize(raw: Any) -> dict[str, Any]:
                 data["capabilities"][kind] = bool(caps[kind])
     elif isinstance(caps, bool):
         data["capabilities"]["enabled"] = caps
+    if MAC:
+        for key in WINDOWS_ONLY:
+            data[key] = False
+        data["capabilities"]["enabled"] = False
     return data
 
 

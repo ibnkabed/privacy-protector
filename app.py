@@ -1713,11 +1713,27 @@ def current_dns_address() -> str:
     return ""
 
 
+def _mac_notification(dns_address: str, state: str) -> tuple[bool, str]:
+    """The phone reminder as a macOS notification (Privacy Protector for Mac)."""
+    if state == "connected":
+        text = "Your phone is protected."
+    else:
+        text = f"Set your phone's Wi-Fi DNS to {dns_address} to protect it." if dns_address else "Your phone is not protected."
+    script = f'display notification "{text}" with title "Privacy Protector"'
+    try:
+        done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    return done.returncode == 0, (done.stderr or "").strip()[:500]
+
+
 class WindowsNotificationSender:
     def __init__(self, script_path: Path = CONNECTION_NOTIFICATION_SCRIPT):
         self.script_path = script_path
 
     def send(self, dns_address: str, state: str = "disconnected") -> tuple[bool, str]:
+        if sys.platform == "darwin":
+            return _mac_notification(dns_address, state)
         if os.name != "nt":
             return False, "Windows notifications are unavailable on this platform"
         # Windows PowerShell 5.1 first: only it reaches the WinRT toast API the script uses.

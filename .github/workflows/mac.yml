@@ -1,0 +1,84 @@
+name: Mac
+
+# Privacy Protector for Mac: runs the engine's tests on macOS, builds the app and its DMG, checks the build with
+# --selftest, opens it, turns phone protection on through its own dashboard API, asks its DNS engine a name,
+# and keeps a screenshot of the window and the DMG as artifacts.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["mac/**", "*.py", "web/**", "tools/**", "VERSION", ".github/workflows/mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the packages
+        run: python -m pip install pywebview pyinstaller Pillow==10.4.0
+
+      - name: Run the engine's tests
+        env:
+          PYTHONUTF8: "1"
+        run: python -m unittest discover -s tests
+
+      - name: Build the app and the DMG
+        run: python mac/build.py
+
+      - name: Check the built app
+        run: |
+          "mac/dist/Privacy Protector.app/Contents/MacOS/Privacy Protector" --selftest
+          codesign --verify --deep --verbose=2 "mac/dist/Privacy Protector.app"
+          hdiutil verify mac/dist/PrivacyProtector-Mac.dmg
+
+      - name: Open the app, turn phone protection on and ask its DNS engine, as a user would
+        run: |
+          "mac/dist/Privacy Protector.app/Contents/MacOS/Privacy Protector" &
+          APP=$!
+          B=http://127.0.0.1:8733
+          for i in $(seq 1 90); do curl -sf "$B/api/health" > /dev/null && break; sleep 1; done
+          sleep 8
+          mkdir -p screens && screencapture -x screens/mac-first-run.png
+          curl -sf "$B/" | grep -q 'Privacy Protector'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":true}' "$B/api/settings")" = 403
+          TOKEN=$(curl -sf "$B/api/session" | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
+          curl -sf -X POST -H 'Content-Type: application/json' -H "X-Privacy-Protector-Token: $TOKEN" \
+            -d '{"firstRunDone":true,"phone":true,"pc":true,"trackerLists":false}' "$B/api/settings" | tee settings.json
+          python - <<'PY'
+          import json
+          view = json.load(open("settings.json"))
+          assert view["settings"]["phone"] and not view["settings"]["pc"], view
+          assert view["dns"]["host"] == "0.0.0.0" and not view["dns"]["error"], view
+          PY
+          sleep 3
+          dig +time=5 +tries=2 @127.0.0.1 example.com A | tee dig.txt
+          grep -q "status: NOERROR" dig.txt
+          test -f "$HOME/Library/LaunchAgents/io.github.ibnkabed.privacyprotector.plist"
+          osascript -e 'tell application "System Events" to keystroke "r" using command down' || true
+          sleep 6
+          screencapture -x screens/mac-window.png
+          kill $APP; wait $APP || true
+
+      - name: Keep the window screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-screens
+          path: screens
+          if-no-files-found: ignore
+
+      - name: Keep the DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrivacyProtector-Mac
+          path: mac/dist/PrivacyProtector-Mac.dmg
+          if-no-files-found: error
