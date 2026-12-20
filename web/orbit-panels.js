@@ -157,7 +157,7 @@ async function loadSettings(){
 }
 async function saveSettings(patch,msg){
   const busy=patch.phone!==undefined||patch.pc!==undefined;
-  if(busy)note(MAC?"macOS may ask to allow incoming connections…":"Windows may ask for approval…",6000);
+  if(busy)note(MAC?"macOS may ask to allow local network access…":"Windows may ask for approval…",6000);
   tools.settings=await send("POST","/api/settings",patch); applyLanguage();
   note(tools.settings.lastError||msg||"Saved",tools.settings.lastError?7000:2600);
   await reloadSlow(); if(view==="open-settings")drawSettings();
@@ -169,7 +169,7 @@ function showWizard(){
   w.innerHTML=`<h2>Welcome to Privacy Protector</h2><div class="mut">What do you want to protect? You can change this any time in Settings.</div>
     <div class="btns gap8"><button data-t="wiz" data-v="phone">My phone</button>${MAC?"":`<button data-t="wiz" data-v="pc">This PC</button>
       <button data-t="wiz" data-v="both">Both</button>`}<button data-t="wiz" data-v="none">Nothing yet, just look</button></div>
-    <div class="mut gap8">${MAC?"Your phone uses this Mac as its DNS server. macOS may ask once whether Privacy Protector may accept incoming connections: allow it.":"Protecting the phone or the PC changes Windows DNS or firewall settings, so Windows asks for approval once. Turning it off later restores everything."}</div>`;
+    <div class="mut gap8">${MAC?"Your phone uses this Mac as its DNS server. macOS asks once to let Privacy Protector reach devices on your local network: allow it, or your phone can't ask this Mac for names.":"Protecting the phone or the PC changes Windows DNS or firewall settings, so Windows asks for approval once. Turning it off later restores everything."}</div>`;
   document.body.appendChild(w);
 }
 async function settingsClick(b){

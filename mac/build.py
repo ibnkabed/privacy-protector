@@ -45,6 +45,9 @@ def build_app() -> None:
     for key, value in (("CFBundleShortVersionString", version()), ("CFBundleVersion", version()),
                        ("LSMinimumSystemVersion", "12.0"), ("NSHumanReadableCopyright", "Copyright (c) 2026 IbnKabed")):
         subprocess.run(["plutil", "-replace", key, "-string", value, str(info)], check=True)
+    subprocess.run(["plutil", "-replace", "NSLocalNetworkUsageDescription", "-string",
+                    "Your phone asks this Mac for names (DNS) over your Wi-Fi, so Privacy Protector can block trackers.",
+                    str(info)], check=True)
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(BUNDLE)], check=True)   # ad hoc
 
 

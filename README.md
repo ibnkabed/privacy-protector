@@ -3,7 +3,8 @@
 **You choose what is protected.** Privacy Protector is a free, open-source privacy guard for Windows that
 can protect your **phone**, your **PC**, or **both**, and you decide which. Every part of it has its own
 switch in Settings: turn a protection on and it works at once; turn it off and it stops and undoes
-everything it changed in Windows. Nothing is on until you choose it.
+everything it changed in Windows. Nothing is on until you choose it. **Privacy Protector for Mac** protects your
+phone from a Mac (see [Privacy Protector for Mac](#privacy-protector-for-mac)).
 
 - **Phone protection:** your phone uses this PC as its DNS server; trackers and intrusive domains are
   blocked before the phone ever connects to them.
@@ -43,6 +44,34 @@ cd privacy-protector
 python -m pip install -r requirements.txt
 .\Start-Privacy-Protector.ps1
 ```
+
+## Privacy Protector for Mac
+
+Download **`PrivacyProtector-Mac.dmg`** from [Releases](https://github.com/ibnkabed/privacy-protector/releases/latest)
+(a Mac with Apple silicon, macOS 12 or later), open it and drag Privacy Protector to Applications. It runs the same
+engine as the Windows version, with the same dashboard in a normal Mac window: closing the window only minimizes it, so
+protection keeps running; Quit (⌘Q) stops it. It opens by itself at login, minimized. Its data is in
+`~/Library/Application Support/Privacy Protector`.
+
+**Open Anyway, once:** the Mac version is free and not notarized by Apple (it is signed ad hoc), so the first time
+macOS says it can't be opened. Open **System Settings › Privacy & Security**, scroll down to the message about
+Privacy Protector, click **Open Anyway** and confirm. macOS also asks once to let it reach devices on your local
+network: allow it, or your phone can't ask the Mac for names.
+
+**What the Mac version does:** phone protection (your phone uses the Mac as its DNS server, with the same review,
+safety gate and blocking), public tracker lists, the optional AI review with your own keys, your trusted lists, the
+Review and Activity views, and a macOS notification when the Mac's address changes.
+
+**What it leaves out, because it reads or changes Windows itself and macOS has no counterpart it could use without
+administrator rights or Apple's paid signing:**
+
+- **PC protection:** it changes Windows' DNS settings and ties every domain to the program that asked for it from the
+  Windows DNS client log; macOS keeps no such per-program log, so the Mac itself is not filtered and the PC view is hidden.
+- **Device access:** it reads Windows' own microphone, camera, location and contacts log; macOS keeps that record in a
+  protected database (TCC) that needs Full Disk Access.
+- **Outlook mail** (classic Outlook's COM interface), **Windows Defender** and the **temp cleanup** are Windows parts.
+- **Check Developer Mode** and the other iPhone USB extras use the PC's iPhone pairing; on a Mac it is kept where only
+  the system can read it.
 
 ## What the application does
 
@@ -191,7 +220,7 @@ Set `PRIVACY_PROTECTOR_DATA_DIR` to keep the data elsewhere.
 
 ## Runtime requirements
 
-- Windows 10 or 11, 64-bit.
+- Windows 10 or 11, 64-bit; or, for Privacy Protector for Mac, a Mac with Apple silicon and macOS 12 or later.
 - The installer includes everything. From source: Python 3.12+ and `requirements.txt`.
 - Phone protection: the phone and the PC on the same home network, and port 53 free on the PC
   (Windows' Internet Connection Sharing uses it when turned on).
@@ -222,12 +251,14 @@ folder, so your rules and apps are kept, and it asks once what you want to prote
 python -m unittest discover -s tests -v
 ```
 
-The suite runs on Windows in GitHub Actions for every push. It uses only synthetic data and temporary folders,
+The suite runs on Windows in GitHub Actions for every push. `.github/workflows/mac.yml` builds Privacy Protector for
+Mac on a macOS runner (`python mac/build.py`): it runs the engine's tests that apply to a Mac and `tests/test_mac.py`,
+checks the built app, opens it, turns phone protection on through its own dashboard and asks its DNS engine a name. It uses only synthetic data and temporary folders,
 needs no internet, and includes a scanner that blocks personal data from the repository.
 
 ## Known limitations
 
-- Windows only. The phone side works with any phone that lets you set its DNS server; the USB extras are iPhone only.
+- Windows, and on a Mac phone protection only (see [Privacy Protector for Mac](#privacy-protector-for-mac)). The phone side works with any phone that lets you set its DNS server; the USB extras are iPhone only.
 - DNS-level blocking sees names, not content. An app that uses its own encrypted DNS, or connects to a raw IP
   address, is not filtered (the dashboard lists such addresses but cannot block them by name).
 - Windows does not record which website inside a browser used the camera or microphone; it records the browser.
