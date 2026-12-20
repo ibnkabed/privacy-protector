@@ -29,7 +29,12 @@ jobs:
       - name: Run the engine's tests
         env:
           PYTHONUTF8: "1"
-        run: python -m unittest discover -s tests
+        # The parts that run on a Mac (the Windows-only parts have their own tests on windows-latest in tests.yml).
+        working-directory: tests
+        run: >-
+          python -m unittest -v test_mac test_core test_dns_engine test_domain_classifier test_link_phone_domains
+          test_phone_auto test_pc_address test_ai_review test_color_judge test_local_decider test_model_ledger
+          test_review_memory test_user_rules test_ui_contract test_first_start
 
       - name: Build the app and the DMG
         run: python mac/build.py

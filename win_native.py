@@ -16,8 +16,12 @@ from __future__ import annotations
 import ctypes
 import os
 import threading
-import winreg
 from ctypes import wintypes
+
+try:
+    import winreg
+except ImportError:          # macOS (Privacy Protector for Mac never calls these reads)
+    winreg = None  # type: ignore[assignment]
 from typing import Any, Iterator
 
 IS_WINDOWS = os.name == "nt"
