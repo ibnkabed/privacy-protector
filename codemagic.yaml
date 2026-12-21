@@ -1,0 +1,18 @@
+# Codemagic runs the same .github/workflows file as GitHub, through ci/run_workflow.py. No automatic triggers: a build
+# starts only when Cloud-Build.py asks for it, naming the workflow file and the Xcode version.
+workflows:
+  cloud:
+    name: Cloud build
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Run the workflow file
+        script: |
+          set -e
+          python3 -m venv /tmp/cloud-tool
+          /tmp/cloud-tool/bin/pip install --quiet pyyaml==6.0.2
+          /tmp/cloud-tool/bin/python ci/run_workflow.py
+    artifacts:
+      - cloud-artifacts/*.zip

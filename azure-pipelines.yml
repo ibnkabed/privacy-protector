@@ -1,0 +1,35 @@
+# Azure Pipelines runs the same .github/workflows file as GitHub, through ci/run_workflow.py. No automatic triggers: a
+# run starts only when Cloud-Build.py asks for it.
+trigger: none
+pr: none
+
+parameters:
+  - { name: workflow, type: string, default: " " }
+  - { name: job, type: string, default: " " }
+  - { name: image, type: string, default: macOS-26 }
+  - { name: repo, type: string, default: " " }
+  - { name: runBase, type: string, default: "0" }
+
+pool:
+  vmImage: ${{ parameters.image }}
+
+jobs:
+  - job: cloud
+    timeoutInMinutes: 60
+    steps:
+      - checkout: self
+        fetchDepth: 1
+      - task: UsePythonVersion@0
+        inputs: { versionSpec: "3.12" }
+      - script: python -m pip install --quiet pyyaml==6.0.2 && python ci/run_workflow.py
+        displayName: Run the workflow file
+        env:
+          CLOUD_WORKFLOW: ${{ parameters.workflow }}
+          CLOUD_JOB: ${{ parameters.job }}
+          CLOUD_REPO: ${{ parameters.repo }}
+          CLOUD_RUN_BASE: ${{ parameters.runBase }}
+          CLOUD_REF: $(Build.SourceBranch)
+      - publish: cloud-artifacts
+        artifact: cloud-artifacts
+        condition: succeededOrFailed()
+        continueOnError: true
