@@ -177,6 +177,20 @@ def setup_python(opts, env):
     return True
 
 
+def needs_rust(job):
+    return any(re.search(r"\b(cargo|rustc|rustup)\b", s.get("run", "")) for s in job["steps"])
+
+
+def setup_rust(env):
+    """GitHub's machines carry Rust; Codemagic's do not (2026-12-21)."""
+    env["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + env["PATH"]
+    if shutil.which("cargo", path=env["PATH"]):
+        return
+    print("\n=== Rust is missing on this machine: installing it", flush=True)
+    subprocess.run(["bash", "-c", "set -o pipefail; curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path"],
+                   check=True, env=env)
+
+
 def run_uses(step, ctx, env):
     action = step["uses"].split("@")[0]
     opts = step.get("with") or {}
@@ -230,6 +244,8 @@ def main():
     for block in (flow.get("env"), job.get("env")):
         env.update({k: fill(v, ctx, env) for k, v in (block or {}).items()})
     defaults = {**((flow.get("defaults") or {}).get("run") or {}), **((job.get("defaults") or {}).get("run") or {})}
+    if this_system() != "windows" and needs_rust(job):
+        setup_rust(env)
     failed = False
     for i, step in enumerate(job["steps"], 1):
         title = step.get("name") or step.get("uses") or step["run"].strip().splitlines()[0]
