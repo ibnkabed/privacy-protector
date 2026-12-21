@@ -10,11 +10,9 @@ parameters:
   - { name: repo, type: string, default: " " }
   - { name: runBase, type: string, default: "0" }
 
-pool:
-  vmImage: ${{ parameters.image }}
-
 jobs:
   - job: cloud
+    pool: { vmImage: "${{ parameters.image }}" }
     timeoutInMinutes: 60
     steps:
       - checkout: self
