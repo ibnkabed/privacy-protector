@@ -1,5 +1,17 @@
 # Privacy Protector
 
+**See who tracks you from your PC and your phone, and block it. Free, with no account and no cloud.**
+
+[![Watch the Privacy Protector demo](docs/screenshots/demo.gif)](https://youtu.be/isEvATa2uew)
+
+[Watch the full video on YouTube](https://youtu.be/isEvATa2uew).
+
+<p align="center">
+  <a href="https://github.com/ibnkabed/privacy-protector/releases/latest"><img src="https://img.shields.io/badge/Windows-download%20the%20installer-1E7BF5?style=for-the-badge" alt="Download for Windows"></a>
+  &nbsp;
+  <a href="https://github.com/ibnkabed/privacy-protector/releases/latest/download/PrivacyProtector-Mac.dmg"><img src="https://img.shields.io/badge/Mac-download%20the%20DMG-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
+</p>
+
 **You choose what is protected.** Privacy Protector is a free, open-source privacy guard for Windows that
 can protect your **phone**, your **PC**, or **both**, and you decide which. Every part of it has its own
 switch in Settings: turn a protection on and it works at once; turn it off and it stops and undoes
@@ -18,12 +30,6 @@ phone from a Mac (see [Privacy Protector for Mac](#privacy-protector-for-mac)).
 Everything runs on your computer. There is no account, no cloud service and no telemetry.
 
 ![Privacy Protector dashboard](docs/screenshots/dashboard.png)
-
-## Demo video
-
-[![Watch the Privacy Protector demo](docs/screenshots/demo.gif)](https://youtu.be/isEvATa2uew)
-
-[Watch the full video on YouTube](https://youtu.be/isEvATa2uew).
 
 ## Quick start
 
