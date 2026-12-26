@@ -1,12 +1,15 @@
 # PyInstaller build of PrivacyProtector.exe (one folder, no console window).
 #   pyinstaller packaging/PrivacyProtector.spec --noconfirm
 # The version comes from the VERSION file at the repository root.
+import subprocess
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).parent
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+subprocess.run([sys.executable, str(ROOT / "ci" / "version_guard.py"), "build", "Desktop"], check=True)
 
 datas = [
     (str(ROOT / "web"), "web"),

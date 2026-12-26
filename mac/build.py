@@ -42,12 +42,14 @@ def build_app() -> None:
         command += ["--exclude-module", module]
     subprocess.run([*command, str(MAC / "main.py")], check=True, cwd=MAC)
     info = BUNDLE / "Contents" / "Info.plist"
-    for key, value in (("CFBundleShortVersionString", version()), ("CFBundleVersion", version()),
+    for key, value in (("CFBundleShortVersionString", version()),
                        ("LSMinimumSystemVersion", "12.0"), ("NSHumanReadableCopyright", "Copyright (c) 2026 IbnKabed")):
         subprocess.run(["plutil", "-replace", key, "-string", value, str(info)], check=True)
     subprocess.run(["plutil", "-replace", "NSLocalNetworkUsageDescription", "-string",
                     "Your phone asks this Mac for names (DNS) over your Wi-Fi, so Privacy Protector can block trackers.",
                     str(info)], check=True)
+    # A new build number each time, written before the signature.
+    subprocess.run([sys.executable, str(REPO / "ci" / "version_guard.py"), "number", str(info)], check=True)
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(BUNDLE)], check=True)   # ad hoc
 
 

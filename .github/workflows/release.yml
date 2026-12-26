@@ -22,10 +22,16 @@ jobs:
       SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Check the tag against VERSION and the last Release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python ci/version_guard.py release "${{ github.ref_name }}"
 
       - name: Install build tools and dependencies
         run: python -m pip install -r requirements.txt pyinstaller==6.22.2
@@ -116,7 +122,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # No --clobber: a published file is never replaced.
           $tag = "${{ github.ref_name }}"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Privacy Protector $tag" --notes "Release $tag" }
-          gh release upload $tag (Get-ChildItem dist\PrivacyProtector-Setup-*.exe).FullName (Get-ChildItem dist\*-portable.zip).FullName dist\SHA256SUMS.txt --clobber
+          gh release upload $tag (Get-ChildItem dist\PrivacyProtector-Setup-*.exe).FullName (Get-ChildItem dist\*-portable.zip).FullName dist\SHA256SUMS.txt

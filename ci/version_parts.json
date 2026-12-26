@@ -1,0 +1,8 @@
+{
+  "Desktop": {
+    "version": [
+      ["VERSION", "(\\S+)"]
+    ],
+    "paths": [":(glob)*.py", ":(glob)*.ps1", "web", "scripts", "tools", "mac", "packaging", "VERSION", "requirements.txt"]
+  }
+}
