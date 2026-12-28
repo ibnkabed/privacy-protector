@@ -13,6 +13,7 @@ The parts of the repository, and where each writes its version, are in version_p
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import plistlib
@@ -24,6 +25,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EPOCH = 1767225600          # 2026-01-01 00:00 UTC
+# The block every Android build file here numbers itself with; a change in how a build is numbered is no change of the app.
+NUMBERING = "9948120a0d0b9cfe17cd8f2776d65df55b0ca225a80c6191fcd475ecf1205163"
 SKIP = [":(exclude,glob)**/tests/**", ":(exclude,glob)**/androidTest/**", ":(exclude,glob)**/*.md"]
 
 
@@ -76,12 +79,31 @@ def tags_of(root: Path) -> list[str]:
     return sorted(tags, key=key)
 
 
+def without_numbering(text: str) -> str:
+    """An Android build file without the automatic numbering: its block, only when it is word for word the known one,
+    and the versionCode line."""
+    text = text.replace("\r\n", "\n")
+    block = re.search(r"// versionCode grows by itself.*?\n(?=android \{)", text, re.S)
+    if block and hashlib.sha256(block[0].encode()).hexdigest() == NUMBERING:
+        text = text.replace(block[0], "")
+    return re.sub(r"(?m)^\s*versionCode = \d+(?:\s*\+ commitCount)?[ \t]*(?://.*)?\n", "", text)
+
+
+def only_numbering(root: Path, file: str, since: str) -> bool:
+    """Whether the build number is all that changed in this file: the app itself is the same."""
+    if not file.endswith("build.gradle.kts") or not (root / file).is_file():
+        return False
+    before = git(root, "show", f"{since}:{file}")
+    return before is not None and without_numbering(before) == without_numbering((root / file).read_text(encoding="utf-8"))
+
+
 def changed(root: Path, part: dict, since: str) -> bool:
     paths = [*part["paths"], *SKIP]
-    tracked = git(root, "diff", "--name-only", since, "--", *paths)
+    tracked = git(root, "diff", "--relative", "--name-only", since, "--", *paths)
     if tracked is None:
         raise Stop(f"cannot compare with {since}")
-    return bool(tracked.strip() or (git(root, "ls-files", "-o", "--exclude-standard", "--", *paths) or "").strip())
+    moved = [f for f in tracked.splitlines() if f.strip() and not only_numbering(root, f, since)]
+    return bool(moved or (git(root, "ls-files", "-o", "--exclude-standard", "--", *paths) or "").strip())
 
 
 def check(root: Path, only: str | None = None, tag: str | None = None) -> list[str]:
