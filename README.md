@@ -287,6 +287,10 @@ sign through [SignPath](https://signpath.io) once a certificate is available.
   about you; mail checking, when you turn it on, downloads four threat-list files and fetches the images of
   messages you receive, skipping blocked hosts; AI review, when you turn it on, contacts only the providers you configure.
 
+## Support
+
+A problem or a question? Write on the [support page](https://ibnkabed-support.pages.dev/?app=privacy-protector&lang=en), or choose Support in the app.
+
 ## License
 
 Copyright (c) 2026 IbnKabed

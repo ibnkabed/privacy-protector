@@ -24,6 +24,9 @@ const riskOf=d=>{const r=(classes[d]||{}).risk;return r==="unclassified"?"":(r||
 
 /* ------------------------------------------------------------ ⚙ Settings */
 const REMIND={connected:"connected",lost:"disconnected recently: reconnect it to the modem",disconnected:"not connected",waiting:"waiting for the phone"};
+/* The support page learns the app, its version, the system and the language, nothing else. */
+function supportUrl(){const lang=tools.settings?.settings?.language==="ar"?"ar":"en";
+  return `https://ibnkabed-support.pages.dev/?app=privacy-protector&v=${encodeURIComponent(st.status?.version||"")}&os=${MAC?"mac":"windows"}&lang=${lang}`}
 function drawSettings(){
   const s=st.status||{}, rem=s.connectionReminder||{}, pc=st.pc||{}, hist=((tools.caps||{}).status?.sources||[]).find(x=>x.id==="windows-history")||{};
   const test=s.dnsEngine?.lastSelfTest;
@@ -63,7 +66,8 @@ function drawSettings(){
       <div class="lg"><table><colgroup><col><col class="w40p"><col class="w56px"></colgroup><tbody>
         ${shown.slice(0,150).map(a=>`<tr title="${esc(a.bundleID)}"><td>${esc(a.purposeDisplayName||a.name||a.bundleID)}</td><td>${esc(a.bundleID)}</td><td class="m">${(a.domains||[]).length}</td></tr>`).join("")}
       </tbody></table>${shown.length>150?`<div class="mut gap6">${shown.length-150} more: narrow the search</div>`:""}${detected.length?"":`<div class="empty">Import an Apple report or read the iPhone first</div>`}</div>
-    </div>`);
+    </div>
+    <div class="sec"><h3>Support</h3><div class="btns"><a class="filebtn" id="support" target="_blank" rel="noopener" href="${esc(supportUrl())}">Report a problem or ask a question</a></div></div>`);
   if(focus){const i=$("#det-q");i.focus();i.setSelectionRange(i.value.length,i.value.length)}
 }
 async function devCheck(){

@@ -6,6 +6,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-30
+
+### Added
+
+- **Support** in the settings: opens the support page in your browser, where you can report a problem or ask a question.
+
 ## [3.0.0] - 2026-12-20
 
 Rebuilt from the current engine: faster, lighter on Windows, and a much stronger mail guard.

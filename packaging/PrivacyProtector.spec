@@ -16,6 +16,7 @@ datas = [
     (str(ROOT / "scripts"), "scripts"),
     (str(ROOT / "tools"), "tools"),
     (str(ROOT / "Show-Privacy-Protector-Notification.ps1"), "."),
+    (str(ROOT / "VERSION"), "."),
     (str(ROOT / "LICENSE"), "."),
     (str(ROOT / "NOTICE"), "."),
 ]

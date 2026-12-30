@@ -2264,6 +2264,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self._json(
                 {
                     "ok": True,
+                    "version": paths.VERSION,
                     "dnsPort": self.state.dns_port,
                     "uptimeSeconds": round(time.time() - self.state.started_at),
                     "blockedDomains": sum(

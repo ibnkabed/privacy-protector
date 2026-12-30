@@ -312,6 +312,8 @@ const AR_PHRASES={
 "Checking": "جارٍ التحقق",
 "Contacts": "جهات الاتصال",
 "DNS test": "اختبار DNS",
+"Report a problem or ask a question": "بلّغ عن مشكلة أو اسأل سؤالًا",
+"Support": "الدعم الفني",
 "Language": "اللغة",
 "Last run": "آخر تشغيل",
 "Location": "الموقع",

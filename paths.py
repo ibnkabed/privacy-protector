@@ -15,6 +15,11 @@ from pathlib import Path
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
+try:
+    VERSION = (APP_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+except OSError:
+    VERSION = ""
+
 
 def _data_root() -> Path:
     override = os.environ.get("PRIVACY_PROTECTOR_DATA_DIR", "").strip()

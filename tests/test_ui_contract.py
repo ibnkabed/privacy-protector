@@ -47,6 +47,12 @@ class OrbitDashboardTests(unittest.TestCase):
         for source in (self.html, self.script, self.panels):
             self.assertNotIn('style="', source)
 
+    def test_settings_offer_support(self):
+        self.assertIn('id="support" target="_blank" rel="noopener"', self.panels)
+        self.assertIn("https://ibnkabed-support.pages.dev/?app=privacy-protector&v=", self.panels)
+        app = (PROJECT_ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"version": paths.VERSION', app)
+
     def test_every_moved_tool_has_a_place(self):
         for button in ("open-settings", "open-activity", "open-perms", "review",
                        "open-ledger", "open-paid", "open-models", "dev-pc", "dev-phone"):
