@@ -7,8 +7,12 @@ puts it in a repository as ci/run_workflow.py. Do not edit it there.
 Environment: CLOUD_WORKFLOW (file name, required), CLOUD_JOB (job id; default: the first job that needs no other job
 and runs on this system), CLOUD_RUN_BASE (added to the platform's own build number to make github.run_number).
 Every actions/upload-artifact becomes cloud-artifacts/<name>.zip. Anything it does not understand stops the build.
+A job with strategy.matrix runs once per value, one after another on this machine, each in its own copy of the source
+(CLOUD_MATRIX and CLOUD_OUT are set by this file for those runs).
 """
 import glob
+import itertools
+import json
 import os
 import re
 import shutil
@@ -19,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path.cwd()
-OUT = ROOT / "cloud-artifacts"
+OUT = Path(os.environ.get("CLOUD_OUT") or ROOT / "cloud-artifacts")
 
 
 def fail(text):
@@ -59,6 +63,63 @@ def context(env):
             "github.ref_name": ref.split("/", 2)[-1], "runner.temp": env["RUNNER_TEMP"]}
 
 
+def matrix_of(job):
+    """strategy.matrix as GitHub expands it: every combination, less `exclude`, plus `include`; [] without a matrix."""
+    matrix = (job.get("strategy") or {}).get("matrix")
+    if matrix is None:
+        return []
+    if not isinstance(matrix, dict) or not all(isinstance(v, list) for v in matrix.values()):
+        fail("unsupported matrix: only written lists are read")
+    if "matrix." in str(job.get("runs-on")):
+        fail("unsupported matrix: runs-on changes with it, and one build has one system")
+    axes = {k: v for k, v in matrix.items() if k not in ("include", "exclude")}
+    base = [dict(zip(axes, c)) for c in itertools.product(*axes.values())] if axes else []
+    base = [c for c in base if not any(all(k in c and c[k] == v for k, v in x.items())
+                                       for x in matrix.get("exclude", []))]
+    runs, added = [dict(c) for c in base], []
+    for extra in matrix.get("include", []):
+        fits = [r for c, r in zip(base, runs) if all(c[k] == v for k, v in extra.items() if k in c)]
+        for r in fits:
+            r.update(extra)
+        if not fits:
+            added.append(dict(extra))
+    if not runs + added:
+        fail("the matrix is empty")
+    return runs + added
+
+
+def matrix_context(run, runs):
+    """matrix.<key> for one run; a key only other runs have is empty, as on GitHub."""
+    def text(v):
+        return "" if v is None else str(v).lower() if isinstance(v, bool) else str(v)
+    return {f"matrix.{k}": text(run.get(k)) for r in runs for k in r}
+
+
+def run_matrix(name, job, runs):
+    """One run per value. GitHub gives each a fresh machine; here each gets its own copy of the source."""
+    fail_fast = (job.get("strategy") or {}).get("fail-fast", True)
+    if not isinstance(fail_fast, bool):
+        fail("unsupported fail-fast: " + str(fail_fast))
+    results = []
+    for run in runs:
+        title = ", ".join(f"{k}={v}" for k, v in run.items())
+        if fail_fast and any(code for _, code in results):
+            print(f"\n=== Matrix {title} (skipped: an earlier one failed)", flush=True)
+            continue
+        print(f"\n=== Matrix {title}", flush=True)
+        temp = Path(tempfile.mkdtemp(prefix="matrix-"))
+        shutil.copytree(ROOT, temp / "source", symlinks=True,
+                        ignore=lambda d, _: ["cloud-artifacts"] if Path(d) == ROOT else [])
+        if this_system() == "mac":                              # a simulator left booted cannot be booted again
+            subprocess.run(["xcrun", "simctl", "shutdown", "all"], check=False)
+        env = {**os.environ, "CLOUD_JOB": name, "CLOUD_MATRIX": json.dumps(run), "CLOUD_OUT": str(OUT)}
+        code = subprocess.run([sys.executable, str(Path(__file__).resolve())], cwd=temp / "source", env=env).returncode
+        results.append((title, code))
+        shutil.rmtree(temp, ignore_errors=True)
+    print("\n=== Matrix result: " + "; ".join(f"{t} {'FAILED' if c else 'passed'}" for t, c in results), flush=True)
+    return 1 if any(c for _, c in results) else 0
+
+
 def value(expr, ctx, env):
     expr = expr.strip()
     if "||" in expr:                                            # a || 'default'
@@ -92,9 +153,9 @@ def condition(text, ctx, env, failed):
         return failed
     if text == "success()":
         return not failed
-    if m := re.fullmatch(r"startsWith\(([\w.]+),\s*'([^']*)'\)", text):
+    if m := re.fullmatch(r"startsWith\(([\w.-]+),\s*'([^']*)'\)", text):
         return value(m[1], ctx, env).startswith(m[2])
-    if m := re.fullmatch(r"([\w.]+)\s*(==|!=)\s*'([^']*)'", text):
+    if m := re.fullmatch(r"([\w.-]+)\s*(==|!=)\s*'([^']*)'", text):
         return (value(m[1], ctx, env) == m[3]) == (m[2] == "==")
     fail("unsupported condition: " + text)
 
@@ -150,6 +211,9 @@ def upload(opts, ctx, env):
             return False
         print("warning: " + text)
         return True
+    if os.environ.get("CLOUD_MATRIX") and (OUT / f"{name}.zip").exists():
+        print(f"run_workflow: another matrix run already made the artifact {name}; put the matrix value in its name")
+        return False
     OUT.mkdir(exist_ok=True)
     seen = set()
     with zipfile.ZipFile(OUT / f"{name}.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
@@ -231,7 +295,11 @@ def main():
     if not name or not path.is_file():
         fail(f"no workflow {path}; set CLOUD_WORKFLOW")
     flow = yaml.safe_load(path.read_text(encoding="utf-8"))
-    job = flow["jobs"][pick_job(flow["jobs"], env.get("CLOUD_JOB", "").strip())]
+    job_name = pick_job(flow["jobs"], env.get("CLOUD_JOB", "").strip())
+    job = flow["jobs"][job_name]
+    runs = matrix_of(job)
+    if runs and not env.get("CLOUD_MATRIX"):
+        sys.exit(run_matrix(job_name, job, runs))
     temp = Path(tempfile.mkdtemp(prefix="runner-"))
     env.update(RUNNER_TEMP=str(temp), GITHUB_WORKSPACE=str(ROOT), CI="true")
     files = {k: temp / k.lower() for k in ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY")}
@@ -239,6 +307,8 @@ def main():
         f.write_text("", encoding="utf-8")
         env[key] = str(f)
     ctx = context(env)
+    if runs:
+        ctx.update(matrix_context(json.loads(env["CLOUD_MATRIX"]), runs))
     env.update(GITHUB_RUN_NUMBER=ctx["github.run_number"], GITHUB_REF=ctx["github.ref"], GITHUB_SHA=ctx["github.sha"],
                GITHUB_REPOSITORY=ctx["github.repository"], GITHUB_REF_NAME=ctx["github.ref_name"])
     for block in (flow.get("env"), job.get("env")):
