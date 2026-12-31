@@ -4,7 +4,7 @@
 
 [![Watch the Privacy Protector demo](docs/screenshots/demo.gif)](https://youtu.be/isEvATa2uew)
 
-[Watch the full video on YouTube](https://youtu.be/isEvATa2uew).
+[Website](https://privacy-protector.pages.dev) · [Watch the full video on YouTube](https://youtu.be/isEvATa2uew)
 
 <p align="center">
   <a href="https://github.com/ibnkabed/privacy-protector/releases/latest"><img src="https://img.shields.io/badge/Windows-download%20the%20installer-1E7BF5?style=for-the-badge" alt="Download for Windows"></a>

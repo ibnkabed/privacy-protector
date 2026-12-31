@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Protector — see who tracks you, and block it</title>
+<meta name="description" content="A free privacy guard for Windows and Mac: see who your PC and phone contact, and block trackers. No account and no cloud. برنامج مجاني يحجب المتتبعات عن الكمبيوتر والجوال.">
+<meta name="theme-color" content="#050b1d">
+<link rel="canonical" href="https://privacy-protector.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://privacy-protector.pages.dev/">
+<meta property="og:title" content="Privacy Protector — see who tracks you, and block it">
+<meta property="og:description" content="A free privacy guard for Windows and Mac: see who your PC and phone contact, and block trackers. No account and no cloud.">
+<meta property="og:image" content="https://privacy-protector.pages.dev/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<style>
+@font-face { font-family: Plex; src: url(fonts/IBMPlexSansArabic-Regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/IBMPlexSansArabic-Bold.ttf); font-weight: 700; font-display: swap; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 17px/1.75 Plex, "Segoe UI", system-ui, sans-serif; overflow-x: hidden; }
+html[lang=ar] .en, html[lang=en] .ar { display: none !important; }
+img, video { max-width: 100%; height: auto; display: block; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 22px; }
+nav { display: flex; align-items: center; gap: 14px; padding: 16px 0; }
+nav > img { width: 40px; height: 40px; }
+nav b { flex: 1; font-size: 19px; }
+nav a { color: inherit; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+nav .help, nav button { font: inherit; font-weight: 700; color: inherit; background: none; border-radius: 10px; padding: 4px 13px; min-height: 40px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+h1 { font-size: clamp(34px, 5.2vw, 58px); line-height: 1.22; margin: 0 0 16px; text-wrap: balance; }
+h2 { font-size: clamp(26px, 3.3vw, 36px); line-height: 1.35; margin: 0 0 10px; text-wrap: balance; }
+h3 { font-size: 20px; line-height: 1.5; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.lead { font-size: 19px; max-width: 34em; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; text-decoration: none; padding: 10px 22px; min-height: 46px; border-radius: 12px; }
+.small { font-size: 15px; }
+.feat { margin: 14px 0; padding-inline-start: 20px; }
+.feat li { margin-bottom: 9px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 26px; }
+.steps { padding-inline-start: 22px; margin: 14px 0 0; }
+.steps li { margin-bottom: 8px; }
+iframe { width: 100%; aspect-ratio: 16/9; border: 0; display: block; }
+summary { cursor: pointer; font-weight: 700; padding: 14px 0; }
+details p { margin: 0 0 16px; max-width: 46em; }
+footer { padding: 30px 0 50px; font-size: 14.5px; }
+footer p { margin: 5px 0; }
+:root { --bg: #050b1d; --ink: #f1f5ff; --soft: #a9b6d3; --line: #22304f; --btn: #bcd3ff; --warn: #f5b83d; --bad: #ff5b57; }
+body { background: var(--bg); color: var(--ink); color-scheme: dark; }
+a { color: var(--btn); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--btn); outline-offset: 3px; border-radius: 8px; }
+nav > img { border-radius: 10px; }
+.lead, .small, .feat, .steps, details p, footer { color: var(--soft); } .feat b { color: var(--ink); }
+nav .help, nav button { border: 1.5px solid #4a5d88; }
+.btn { background: var(--btn); color: #071130; }
+.btn.alt { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px #4a5d88; }
+.btn:hover { background: #fff; color: #071130; }
+.hero { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; padding: 20px 0 40px; }
+.sky { position: relative; margin-inline-end: -70px; }
+.sky video { width: 100%; -webkit-mask: linear-gradient(90deg, transparent, #000 36%, #000 64%, transparent), linear-gradient(transparent, #000 36%, #000 64%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 36%, #000 64%, transparent), linear-gradient(transparent, #000 36%, #000 64%, transparent); mask-composite: intersect; }
+.key { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; padding: 26px 0 70px; }
+.key div { color: var(--soft); font-size: 16px; }
+.key b { display: block; color: var(--ink); font-size: 18px; }
+.key i { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 6px rgba(255,255,255,.14), 0 0 26px 4px rgba(255,255,255,.3); margin: 6px 6px 16px; }
+.key .y { background: var(--warn); box-shadow: 0 0 0 6px rgba(245,184,61,.18), 0 0 26px 4px rgba(245,184,61,.35); }
+.key .r { background: var(--bad); box-shadow: 0 0 0 6px rgba(255,91,87,.18), 0 0 26px 4px rgba(255,91,87,.35); }
+section { padding: 70px 0; border-top: 1px solid var(--line); }
+.show { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+.show img { border-radius: 18px; border: 1px solid var(--line); width: 100%; max-width: 500px; margin: 0 auto; }
+.two > div { border: 1px solid var(--line); border-radius: 18px; padding: 28px; background: #0a1430; }
+.two .btn { margin-top: 6px; }
+iframe { border-radius: 18px; margin-top: 22px; }
+details { border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); }
+@media (max-width: 860px) { .sky { margin: 0 -22px; order: -1; } .sky video { max-height: 330px; object-fit: cover; } .key { grid-template-columns: 1fr; gap: 22px; padding-bottom: 50px; } .key div { display: grid; grid-template-columns: 44px 1fr; } .key i { grid-row: span 2; } }
+@media (max-width: 860px) {
+  .hero, .show, .two { grid-template-columns: 1fr !important; }
+  nav .hide { display: none; }
+  nav { gap: 9px; } nav b { font-size: 16.5px; line-height: 1.35; }
+  nav .help span { display: none; }
+  section { padding: 48px 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+<script>
+(function () {
+  var asked = new URLSearchParams(location.search).get("lang"), saved = null;
+  try { saved = localStorage.getItem("lang"); } catch (e) {}
+  window.setLang = function (l) {
+    document.documentElement.lang = l; document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+    document.title = l === "ar" ? "Privacy Protector — اعرف من يتتبعك، واحجبه" : "Privacy Protector — see who tracks you, and block it";
+    try { localStorage.setItem("lang", l); } catch (e) {}
+  };
+  setLang((asked === "en" || asked === "ar") ? asked : saved || ((navigator.language || "en").toLowerCase().indexOf("ar") === 0 ? "ar" : "en"));
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <img src="img/icon.png" alt="">
+    <b>Privacy Protector</b>
+    <a class="hide" href="#get"><span class="ar">التنزيل</span><span class="en">Download</span></a>
+    <a class="hide" href="https://github.com/ibnkabed/privacy-protector">GitHub</a>
+    <a class="ar help" aria-label="الدعم الفني" href="https://ibnkabed-support.pages.dev/?app=privacy-protector&amp;lang=ar" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z"/><path d="M9 10h8M9 14h5"/></svg><span>الدعم الفني</span></a><a class="en help" aria-label="Support" href="https://ibnkabed-support.pages.dev/?app=privacy-protector&amp;lang=en" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z"/><path d="M9 10h8M9 14h5"/></svg><span>Support</span></a>
+    <button type="button" onclick="setLang(document.documentElement.lang === 'ar' ? 'en' : 'ar')"><span class="ar" lang="en">English</span><span class="en" lang="ar">العربية</span></button>
+  </nav>
+
+  <div class="hero">
+    <div>
+      <h1><span class="ar">اعرف من يتتبعك، واحجبه</span><span class="en">See who tracks you, and block it</span></h1>
+      <p class="ar lead">يعرض Privacy Protector الجهات التي يتصل بها كمبيوترك وجوالك، ويحجب المتتبعات قبل أن يبدأ الاتصال.</p><p class="en lead">Privacy Protector shows who your PC and phone really contact, and blocks trackers before the connection is made.</p>
+      <div class="cta">
+        <a class="btn setup" href="https://github.com/ibnkabed/privacy-protector/releases/latest"><span class="ar">تنزيل لـ Windows</span><span class="en">Download for Windows</span></a>
+        <a class="btn alt" href="https://github.com/ibnkabed/privacy-protector/releases/latest/download/PrivacyProtector-Mac.dmg"><span class="ar">تنزيل لـ Mac</span><span class="en">Download for Mac</span></a>
+      </div>
+      <p class="ar small">مجاني ومفتوح المصدر، بالعربية والإنجليزية. بلا حساب ولا سحابة.</p><p class="en small">Free and open source, in English and Arabic. No account and no cloud.</p>
+    </div>
+    <div class="sky"><video src="img/sky.mp4" poster="img/sky.jpg" width="1040" height="682" muted loop playsinline preload="metadata" aria-label="The Privacy Protector dashboard: programs as planets around the engine"></video></div>
+  </div>
+
+  <div class="key">
+    <div><i></i><b><span class="ar">أبيض: آمن</span><span class="en">White: safe</span></b><span class="ar">كل كوكب برنامج أو تطبيق. الأبيض حُجب كل ما يتطفل منه.</span><span class="en">Every planet is a program or an app. On a white one, everything intrusive is blocked.</span></div>
+    <div><i class="y"></i><b><span class="ar">أصفر: يحتاج إلى نظرة</span><span class="en">Yellow: needs a look</span></b><span class="ar">فيه ما ينتظر قرارك، أو ما لا يمكن حجبه.</span><span class="en">Something waits for your decision, or can’t be blocked.</span></div>
+    <div><i class="r"></i><b><span class="ar">أحمر: ما زال يمر</span><span class="en">Red: still getting through</span></b><span class="ar">اتصال متطفل لم يُحجب بعد. اضغط الكوكب لتعرفه.</span><span class="en">Something intrusive is not blocked yet. Click the planet to see it.</span></div>
+  </div>
+
+  <section>
+    <h2><span class="ar">أنت تختار ما يُحمى</span><span class="en">You choose what is protected</span></h2>
+    <p class="ar lead">لا يعمل شيء حتى تشغّله، ولكل حماية مفتاحها. وإذا أوقفتها عاد Windows كما كان.</p><p class="en lead">Nothing runs until you turn it on, and each protection has its own switch. Turn it off and Windows goes back to how it was.</p>
+    <div class="two">
+      <div><h3><span class="ar">جوالك</span><span class="en">Your phone</span></h3><ul class="ar feat"><li>iPhone أو Android، بلا تطبيق يُثبَّت عليه</li><li>يسأل جوالك الكمبيوتر عن كل موقع قبل الاتصال به، فيُحجب المتتبع</li><li>يعمل على شبكة Wi-Fi في بيتك ما دام الكمبيوتر يعمل</li></ul>
+<ul class="en feat"><li>iPhone or Android, with no app to install on it</li><li>Your phone asks the computer about every site before connecting, so trackers are stopped</li><li>Works on your home Wi-Fi while the computer is on</li></ul></div>
+      <div><h3><span class="ar">كمبيوترك، على Windows</span><span class="en">Your PC, on Windows</span></h3><ul class="ar feat"><li>يربط كل اتصال بالبرنامج الذي طلبه</li><li>يحجب المتتبعات في كل البرامج، لا في المتصفح وحده</li><li>إن توقف البرنامج بقي الإنترنت يعمل</li></ul>
+<ul class="en feat"><li>Ties every connection to the program that asked for it</li><li>Blocks trackers in every program, not only the browser</li><li>If Privacy Protector stops, your internet keeps working</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="show">
+      <div>
+        <h2><span class="ar">لكل اتصال سببه، والكلمة الأخيرة لك</span><span class="en">A reason for every connection, and the last word is yours</span></h2>
+        <ul class="ar feat"><li><b>لون وسبب</b> لكل جهة يتصل بها البرنامج.</li><li><b>احجب أو اسمح</b> بضغطة، أو اتركه للحكم التلقائي.</li><li><b>ما تحتاجه البرامج يبقى مفتوحًا:</b> تسجيل الدخول والتحديثات والشهادات.</li><li><b>الشك لا يحجب:</b> ما لم يكن المتتبع معروفًا، فلا بد من دليلين.</li></ul>
+<ul class="en feat"><li><b>A colour and a reason</b> for everything a program contacts.</li><li><b>Block or allow</b> with one click, or leave it to the automatic decision.</li><li><b>What programs need stays open:</b> sign-in, updates and certificates.</li><li><b>Doubt never blocks:</b> unless a tracker is already known, it takes two pieces of evidence.</li></ul>
+      </div>
+      <div><img class="ar " loading="lazy" src="img/ar-domain.webp" width="755" height="606" alt="نافذة برنامج: النطاقات التي اتصل بها وسبب كل لون"><img class="en " loading="lazy" src="img/en-domain.webp" width="753" height="745" alt="A program and the domains it contacted, each with its reason"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="show">
+      <div><img class="ar " loading="lazy" src="img/ar-access.webp" width="755" height="833" alt="برنامج استعمل الميكروفون والكاميرا"><img class="en " loading="lazy" src="img/en-access.webp" width="756" height="786" alt="A program that used the microphone and camera"></div>
+      <div>
+        <h2><span class="ar">من استعمل الميكروفون والكاميرا؟</span><span class="en">Who used your microphone and camera?</span></h2>
+        <p class="ar lead">يسجّل على Windows البرامج التي استعملت الميكروفون والكاميرا والموقع وجهات الاتصال، ومتى كان ذلك.</p><p class="en lead">On Windows, it records which programs used the microphone, camera, location and contacts, and when.</p>
+        <h3><span class="ar">إضافات تشغّلها إن أردت</span><span class="en">Extras, off until you want them</span></h3>
+        <ul class="ar feat"><li>فحص رسائل Outlook من الاحتيال والبرامج الضارة</li><li>عرض حالة Windows Defender</li><li>تنظيف الملفات المؤقتة يوميًا</li><li>رأي ثانٍ من الذكاء الاصطناعي بمفتاحك أنت</li></ul>
+<ul class="en feat"><li>Checks Outlook mail for fraud and malware</li><li>Shows the state of Windows Defender</li><li>Cleans temporary files daily</li><li>A second opinion from AI, with your own key</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="get">
+    <h2><span class="ar">التنزيل</span><span class="en">Download</span></h2>
+    <div class="two">
+      <div>
+        <h3>Windows</h3>
+        <p class="ar small">Windows 10 أو 11، ‏64 بت. يحمي الجوال والكمبيوتر.</p><p class="en small">Windows 10 or 11, 64-bit. Protects your phone and your PC.</p>
+        <a class="btn setup" href="https://github.com/ibnkabed/privacy-protector/releases/latest"><span class="ar">تنزيل المثبّت</span><span class="en">Download the installer</span></a>
+        <ol class="steps ar"><li>افتح المثبّت. إن ظهرت رسالة SmartScreen فاضغط «مزيد من المعلومات» ثم «تشغيل على أي حال».</li><li>تُفتح اللوحة في متصفحك وتسألك عمّا تريد حمايته.</li><li>للجوال: افتح إعدادات Wi-Fi فيه، واجعل خادم DNS هو العنوان الظاهر أول الإعدادات في البرنامج.</li></ol>
+        <ol class="steps en"><li>Open the installer. If SmartScreen shows a message, choose More info, then Run anyway.</li><li>The dashboard opens in your browser and asks what you want to protect.</li><li>For the phone: in its Wi-Fi settings, set the DNS server to the address at the top of the program’s Settings.</li></ol>
+      </div>
+      <div>
+        <h3>Mac</h3>
+        <p class="ar small">macOS 12 أو أحدث، بمعالج Apple. يحمي الجوال فقط.</p><p class="en small">macOS 12 or later, Apple silicon. Protects your phone only.</p>
+        <a class="btn" href="https://github.com/ibnkabed/privacy-protector/releases/latest/download/PrivacyProtector-Mac.dmg"><span class="ar">تنزيل DMG</span><span class="en">Download the DMG</span></a>
+        <ol class="steps ar"><li>اسحب البرنامج إلى «التطبيقات» وافتحه.</li><li>في المرة الأولى افتح «إعدادات النظام»، ثم «الخصوصية والأمن»، واضغط «فتح على أي حال».</li><li>اسمح له بالوصول إلى الشبكة المحلية، ثم اضبط DNS في الجوال.</li></ol>
+        <ol class="steps en"><li>Drag it to Applications and open it.</li><li>The first time, go to System Settings › Privacy &amp; Security and press Open Anyway.</li><li>Allow it to reach your local network, then set the DNS on your phone.</li></ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="ar">شاهد كيف يعمل</span><span class="en">See how it works</span></h2>
+    <iframe src="https://www.youtube-nocookie.com/embed/isEvATa2uew" title="Privacy Protector demo" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+  </section>
+
+  <section>
+    <h2><span class="ar">أسئلة</span><span class="en">Questions</span></h2>
+    <div class="ar">
+<details><summary>أين تُحفظ بياناتي؟</summary><p>في كمبيوترك وحده: سجل الاتصالات والقرارات والإعدادات. لا خادم لنا ولا جمع بيانات. أما أسماء المواقع التي تطلبها أجهزتك فتُسأل عنها خدمة DNS مشفّرة من Cloudflare أو Google.</p></details>
+<details><summary>هل يحجب كل شيء؟</summary><p>لا. يرى البرنامج أسماء المواقع لا محتواها، فلا يحجب تطبيقًا يستعمل DNS مشفّرًا خاصًا به أو يتصل بعنوان رقمي مباشرة.</p></details>
+<details><summary>هل يحمي جوالي خارج البيت؟</summary><p>لا. تعمل حماية الجوال على شبكة بيتك والكمبيوتر يعمل. وإن أطفأت الكمبيوتر فأعد DNS في الجوال إلى «تلقائي».</p></details>
+<details><summary>هل أحتاج إلى ذكاء اصطناعي؟</summary><p>لا. الأحكام تصدر من قواعد البرنامج نفسه. والمراجعة بالذكاء الاصطناعي متوقفة حتى تشغّلها بمفتاحك، ولا يصل إلى المزوّد إلا اسم النطاق ومعلومات عامة عنه.</p></details>
+<details><summary>كيف أزيله؟</summary><p>من «الإعدادات»، ثم «التطبيقات» في Windows. يعيد المزيل كل ما غيّره. وأعد DNS في الجوال إلى «تلقائي».</p></details>
+</div>
+<div class="en">
+<details><summary>Where is my data kept?</summary><p>Only on your computer: the connection history, the decisions and your settings. We have no server and collect nothing. The site names your devices ask for are looked up through encrypted DNS from Cloudflare or Google.</p></details>
+<details><summary>Does it block everything?</summary><p>No. It sees the names of sites, not their content, so it can’t filter an app that uses its own encrypted DNS or connects straight to a numeric address.</p></details>
+<details><summary>Does it protect my phone away from home?</summary><p>No. Phone protection works on your home network while the computer is on. If you turn the computer off, set the phone’s DNS back to Automatic.</p></details>
+<details><summary>Do I need AI?</summary><p>No. The program’s own rules decide. AI review stays off until you turn it on with your own key, and the provider only gets the domain name and public facts about it.</p></details>
+<details><summary>How do I remove it?</summary><p>In Windows, Settings › Apps. The uninstaller undoes everything it changed. Set the phone’s DNS back to Automatic too.</p></details>
+</div>
+  </section>
+
+  <footer>
+    <p><a href="https://github.com/ibnkabed/privacy-protector"><span class="ar">المصدر على GitHub</span><span class="en">Source on GitHub</span></a> · <a class="ar" href="https://ibnkabed-support.pages.dev/?app=privacy-protector&amp;lang=ar" target="_blank" rel="noopener">الدعم الفني</a><a class="en" href="https://ibnkabed-support.pages.dev/?app=privacy-protector&amp;lang=en" target="_blank" rel="noopener">Support</a> · <a href="https://ibnkabed.github.io"><span class="ar">تطبيقات أخرى</span><span class="en">More apps</span></a></p>
+    <p class="ar">برنامج حر برخصة AGPL-3.0. الأسماء Windows وMac وiPhone وAndroid وOutlook وCloudflare وGoogle علامات لأصحابها، ولا صلة لـ Privacy Protector بهم.</p><p class="en">Free software under the AGPL-3.0 license. Windows, Mac, iPhone, Android, Outlook, Cloudflare and Google are trademarks of their owners; Privacy Protector is not affiliated with them.</p>
+    <p><bdi dir="ltr">Copyright (c) 2026 IbnKabed</bdi></p>
+  </footer>
+</div>
+<script>
+(function () {
+  var v = document.querySelector(".sky video");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { var p = v.play(); if (p) p.catch(function () {}); }
+  // The installer's name carries its version, so the newest one is asked for on the click; the releases page is the fallback.
+  document.querySelectorAll("a.setup").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      var go = function (u) { location.href = u; }, stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 4000);
+      fetch("https://api.github.com/repos/ibnkabed/privacy-protector/releases/latest", { signal: stop.signal })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { clearTimeout(t); go(d.assets.find(function (x) { return /^PrivacyProtector-Setup-.*\.exe$/.test(x.name); }).browser_download_url); })
+        .catch(function () { go(a.href); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
