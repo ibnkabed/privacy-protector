@@ -6,6 +6,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [3.0.2] - 2027-01-02
+
+### Changed
+
+- The links in the installer point straight to the project's new address on GitHub, `privacy-protector-desktop`.
+
 ## [3.0.1] - 2026-12-30
 
 ### Added
