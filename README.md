@@ -7,9 +7,9 @@
 [Website](https://privacy-protector.pages.dev) · [Watch the full video on YouTube](https://youtu.be/isEvATa2uew)
 
 <p align="center">
-  <a href="https://github.com/ibnkabed/privacy-protector/releases/latest"><img src="https://img.shields.io/badge/Windows-download%20the%20installer-1E7BF5?style=for-the-badge" alt="Download for Windows"></a>
+  <a href="https://github.com/ibnkabed/privacy-protector-desktop/releases/latest"><img src="https://img.shields.io/badge/Windows-download%20the%20installer-1E7BF5?style=for-the-badge" alt="Download for Windows"></a>
   &nbsp;
-  <a href="https://github.com/ibnkabed/privacy-protector/releases/latest/download/PrivacyProtector-Mac.dmg"><img src="https://img.shields.io/badge/Mac-download%20the%20DMG-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
+  <a href="https://github.com/ibnkabed/privacy-protector-desktop/releases/latest/download/PrivacyProtector-Mac.dmg"><img src="https://img.shields.io/badge/Mac-download%20the%20DMG-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
 </p>
 
 **You choose what is protected.** Privacy Protector is a free, open-source privacy guard for Windows that
@@ -34,7 +34,7 @@ Everything runs on your computer. There is no account, no cloud service and no t
 ## Quick start
 
 1. Download **`PrivacyProtector-Setup-<version>.exe`** from
-   [Releases](https://github.com/ibnkabed/privacy-protector/releases) and run it. The installer and
+   [Releases](https://github.com/ibnkabed/privacy-protector-desktop/releases) and run it. The installer and
    `PrivacyProtector.exe` are built on GitHub Actions directly from this repository and are not code-signed
    yet (see [Code signing policy](#code-signing-policy)); SHA-256 checksums are published with every release.
 2. Privacy Protector opens in your browser at `http://127.0.0.1:8733` and asks **what you want to
@@ -45,7 +45,7 @@ Everything runs on your computer. There is no account, no cloud service and no t
 To run from source instead (Python 3.12 or newer):
 
 ```powershell
-git clone https://github.com/ibnkabed/privacy-protector.git
+git clone https://github.com/ibnkabed/privacy-protector-desktop.git
 cd privacy-protector
 python -m pip install -r requirements.txt
 .\Start-Privacy-Protector.ps1
@@ -53,7 +53,7 @@ python -m pip install -r requirements.txt
 
 ## Privacy Protector for Mac
 
-Download **`PrivacyProtector-Mac.dmg`** from [Releases](https://github.com/ibnkabed/privacy-protector/releases/latest)
+Download **`PrivacyProtector-Mac.dmg`** from [Releases](https://github.com/ibnkabed/privacy-protector-desktop/releases/latest)
 (a Mac with Apple silicon, macOS 12 or later), open it and drag Privacy Protector to Applications. It runs the same
 engine as the Windows version, with the same dashboard in a normal Mac window: closing the window only minimizes it, so
 protection keeps running; Quit (⌘Q) stops it. It opens by itself at login, minimized. Its data is in

@@ -7,7 +7,7 @@ README_PATH = PROJECT_ROOT / 'README.md'
 APPS_PATH = PROJECT_ROOT / 'data' / 'apps.json'
 POLICY_PATH = PROJECT_ROOT / 'data' / 'policy.json'
 CONTROLS_PATH = PROJECT_ROOT / 'data' / 'privacy-controls.json'
-PUBLIC_SOURCE_URL = 'https://github.com/ibnkabed/privacy-protector'
+PUBLIC_SOURCE_URL = 'https://github.com/ibnkabed/privacy-protector-desktop'
 FORBIDDEN_IDENTIFIER_PATTERNS = {'Windows user profile path': '(?i)\\b[A-Z]:\\\\Users\\\\[^\\\\\\s`]+', 'email address': '(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b', 'Saudi mobile number': '(?<!\\d)(?:\\+?966|0)?5\\d{8}(?!\\d)', 'private IPv4 address': '(?<!\\d)(?:10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3}|172\\.(?:1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3})(?!\\d)'}
 
 class PublicReadmePrivacyTests(unittest.TestCase):
